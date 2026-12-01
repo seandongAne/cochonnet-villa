@@ -530,6 +530,16 @@
       "width": 1536,
       "height": 1024,
       "number": 53
+    },
+    {
+      "id": "art-b11057534a55b5427abb4fbf7cf4588c5d7ee8559146cad15ed9922189551897",
+      "image": "/little-universe/gallery/art/b11057534a55b5427abb4fbf7cf4588c5d7ee8559146cad15ed9922189551897.webp",
+      "thumbnail": "/little-universe/gallery/art/b11057534a55b5427abb4fbf7cf4588c5d7ee8559146cad15ed9922189551897-thumb.webp",
+      "timestamp": "2026-12-01T15:42:19.151Z",
+      "timestampKind": "generated",
+      "width": 1536,
+      "height": 1024,
+      "number": 54
     }
   ]
 }
