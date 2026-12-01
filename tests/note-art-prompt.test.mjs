@@ -138,7 +138,7 @@ test("the planner selects a layout and a contiguous passage from the whole numbe
   } };
   const expected = { moment: scene.moment, layout: "single", cast: ["小猪"], fullHerd: false, sourceExcerpt: "电话响了！ 小猪一下就笑了。" };
   assert.deepEqual(await requestNoteScene(options), expected);
-  assert.equal(request.model, process.env.OPENAI_SCENE_MODEL || "gpt-6.1-sol");
+  assert.equal(request.model, process.env.OPENAI_SCENE_MODEL || "gpt-6.2-sol");
   assert.deepEqual(request.reasoning, { effort: "high" });
   assert.match(request.instructions, /默认选 single/);
   assert.match(request.instructions, /只有[^。]*单独画都讲不清楚时，才选 panels/);

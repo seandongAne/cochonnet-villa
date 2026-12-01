@@ -233,7 +233,7 @@ export async function requestNoteScene({ input: { title, body, markers, roster }
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
-      model: process.env.OPENAI_SCENE_MODEL || "gpt-6.1-sol",
+      model: process.env.OPENAI_SCENE_MODEL || "gpt-6.2-sol",
       reasoning: { effort: "high" },
       store: false,
       instructions: [
