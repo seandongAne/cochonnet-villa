@@ -175,6 +175,26 @@ function isRetryableStatus(status) {
   return RETRYABLE_HTTP_STATUSES.has(status) || (status >= 500 && status <= 599);
 }
 
+export async function requestArtDecision({
+  apiKey, timeoutMs, model, instructions, input, name, schema, fetchImpl = fetch
+}) {
+  const response = await fetchImpl("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify({
+      model, reasoning: { effort: "high" }, store: false, instructions, input,
+      text: { format: { type: "json_schema", name, strict: true, schema } }
+    })
+  });
+  if (!response.ok) throw new Error(`${name} failed (HTTP ${response.status})`);
+  const result = await response.json();
+  const message = result.output?.find((item) => item.type === "message");
+  const output = message?.content?.find((part) => part.type === "output_text");
+  if (result.status !== "completed" || !output?.text) throw new Error(`No completed response for ${name}`);
+  return JSON.parse(output.text);
+}
+
 export async function requestGeneratedWebp({
   apiUrl,
   apiKey,

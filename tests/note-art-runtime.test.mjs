@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
+import { requestArtReview } from "../scripts/note-art-review.mjs";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -322,6 +323,7 @@ test("partial batches retain successes and report every failed slug", async () =
     logger: quietLogger,
     warning() {},
     requestScene,
+    reviewImage: async () => [],
     requestImage: async () => {
       requestIndex += 1;
       if (requestIndex === 2) throw new Error("simulated outage");
@@ -352,6 +354,58 @@ test("a failed scene plan on a forced redraw preserves the old art and skips the
   assert.equal(imageCalls, 0);
   assert.deepEqual(note, original);
   assert.deepEqual(result.failures, [{ slug: "keep", message: "Planner unavailable" }]);
+});
+
+test("a forced redraw publishes only after both visual checks approve the same image", async () => {
+  const original = { slug: "keep", title: "Results", body: "The messenger spoke. The piglet was disappointed.",
+    image: "/notes-art/keep.webp", imageSha256: "old", imageGeneratedAt: "old" };
+  const excerpt = "The piglet was disappointed.";
+  const corrections = ["Relax the eyebrows facing the messenger.", "Remove the third hind leg behind the belly."];
+  const pass = { observation: "Checked the visible evidence.", correction: null };
+  const problems = {
+    emotion: { observation: "Scowling at the messenger.", correction: corrections[0] },
+    anatomy: { observation: "Two arms and three legs.", correction: corrections[1] }
+  };
+  for (const outcome of ["pass", "reject", "incomplete", "unavailable"]) {
+    const note = { ...original };
+    const images = [validWebp("1x1"), validWebp("2x3")];
+    const prompts = [], writes = [];
+    let reviews = 0;
+    const result = await generateNoteArtBatch(pickPendingNotes([note], "keep"), "fixture", {
+      size: "auto", logger: quietLogger, warning() {},
+      requestScene: async () => ({ moment: "The piglet reacts.", sourceExcerpt: excerpt, fullHerd: false, cast: [] }),
+      requestImage: async ({ prompt }) => { prompts.push(prompt); return images[prompts.length - 1]; },
+      reviewImage: options => requestArtReview({ ...options, fetchImpl: async (_url, request) => {
+        const payload = JSON.parse(request.body);
+        const [context, image] = payload.input[0].content;
+        assert.equal(JSON.parse(context.text).body, note.body);
+        assert.equal(JSON.parse(context.text).excerpt, excerpt);
+        assert.equal(image.image_url, "data:image/webp;base64," + images[reviews++].toString("base64"));
+        assert.equal(image.detail, "high");
+        assert.equal(payload.store, false);
+        if (outcome === "unavailable") return new Response("", { status: 503 });
+        let report = problems;
+        if (outcome === "incomplete") report = { emotion: pass };
+        if (reviews === 2 && outcome === "pass") report = { emotion: pass, anatomy: pass };
+        return Response.json({ status: "completed", output: [
+          { type: "message", content: [{ type: "output_text", text: JSON.stringify(report) }] }
+        ] });
+      } }),
+      writeImage: async (_path, bytes) => writes.push(bytes)
+    });
+    assert.equal(reviews, outcome === "incomplete" || outcome === "unavailable" ? 1 : 2);
+    assert.equal(prompts.length, reviews);
+    if (reviews === 2) for (const correction of corrections) assert.ok(prompts[1].includes(correction));
+    if (outcome === "pass") {
+      assert.deepEqual(result.generated, ["keep"]);
+      assert.deepEqual(writes, [images[1]]);
+      assert.equal(note.imageSha256, createHash("sha256").update(images[1]).digest("hex"));
+    } else {
+      assert.equal(result.failures.length, 1);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(note, original);
+    }
+  }
 });
 
 test("batch status queues progress but stops retry loops when nothing succeeded", () => {
@@ -430,6 +484,7 @@ test("the run state persists partial progress, reports it, and requests a follow
     expectedSize: "2x3",
     readImage: async () => missingImage(),
     requestScene,
+    reviewImage: async () => [],
     requestImage: async () => {
       requestIndex += 1;
       if (requestIndex === 2) throw new Error("simulated outage");
@@ -477,6 +532,7 @@ test("the run state caps a five-note backlog at four and queues the remainder", 
     expectedSize: "2x3",
     readImage: async () => missingImage(),
     requestScene,
+    reviewImage: async () => [],
     requestImage: async () => {
       requests += 1;
       return validWebp();
@@ -529,6 +585,7 @@ test("the run state is a clean no-op when every configured image is healthy", as
     expectedSize: "2x3",
     readImage: async () => validWebp(),
     requestScene: unexpectedGeneration,
+    reviewImage: unexpectedGeneration,
     requestImage: unexpectedGeneration,
     writeImage: unexpectedGeneration,
     logger: quietLogger,
@@ -554,6 +611,7 @@ test("missing art is regenerated instead of reusing an unproven same-slug file",
     expectedSize: "2x3",
     readImage: async () => validWebp(),
     requestScene,
+    reviewImage: async () => [],
     requestImage: async () => {
       requests += 1;
       return validWebp();

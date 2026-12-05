@@ -16,6 +16,7 @@ on:
       - "content/notes.json"
       - "public/notes-art/**"
       - "scripts/generate-note-art.mjs"
+      - "scripts/note-art-review.mjs"
       - "scripts/note-art-runtime.mjs"
       - "scripts/note-art-panels.mjs"
       - "scripts/sync-note-gallery.mjs"

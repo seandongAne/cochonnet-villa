@@ -6,6 +6,7 @@ import { sanitizeNoteSlug } from "../src/render-notes.js";
 import { buildPanelShots, localArtFilename, pickPendingNotes, requestNoteScene, sceneInput } from "./generate-note-art.mjs";
 import { assertValidWebp, writeFileAtomically } from "./note-art-runtime.mjs";
 import { composePanels, PAPER, renderPanels } from "./note-art-panels.mjs";
+import { renderReviewedShot } from "./note-art-review.mjs";
 export { composePanels } from "./note-art-panels.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -33,6 +34,7 @@ export async function generatePanelPreview({ note, slug, apiKey, original, draft
 
   const composition = await renderPanels(shots, {
     apiKey, model, quality, fetchImpl, original,
+    requestImage: (imageOptions, shot) => renderReviewedShot({ imageOptions, shot, body: input.body }),
     onPanel: (index, image) => writeFileAtomically(path.join(directory, `panel-${index + 1}.webp`), image)
   });
   await writeFileAtomically(path.join(directory, "preview.webp"), composition);

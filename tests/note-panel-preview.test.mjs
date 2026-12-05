@@ -19,6 +19,12 @@ function storyResponse(shots) {
   return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text }] }] });
 }
 
+function approvedReview() {
+  const finding = { observation: "Fixture observation", correction: null };
+  const text = JSON.stringify({ emotion: finding, anatomy: finding });
+  return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text }] }] });
+}
+
 function solid(size, background) {
   const [width, height] = size.split("x").map(Number);
   return sharp({ create: { width, height, channels: 3, background } }).webp({ lossless: true }).toBuffer();
@@ -39,6 +45,12 @@ for (const count of [2, 3]) {
     const fetchImpl = async (url, request) => {
       if (url.endsWith("/responses")) {
         const planRequest = JSON.parse(request.body);
+        if (planRequest.text.format.name === "note_art_review") {
+          const [context, artwork] = planRequest.input[0].content;
+          assert.equal(JSON.parse(context.text).moment, panels[saved.length - 1].moment);
+          assert.equal(artwork.image_url, "data:image/webp;base64," + saved.at(-1).toString("base64"));
+          return approvedReview();
+        }
         assert.equal(planRequest.text.format.name, "note_panel_study");
         assert.equal(JSON.parse(planRequest.input).sentences.map(s => s.text).join(""), note.body);
         return storyResponse(panels.slice(0, count));
@@ -97,8 +109,10 @@ test("reversed source order and invalid later casts fail before requesting any i
 
 test("an interrupted study preserves its plan and first panel without emitting a partial composition", async (t) => {
   const drafts = await temporaryDrafts(t);
-  const fetchImpl = async (url) => {
-    if (url.endsWith("/responses")) return storyResponse(panels.slice(0, 2));
+  const fetchImpl = async (url, request) => {
+    if (url.endsWith("/responses")) {
+      return JSON.parse(request.body).text.format.name === "note_art_review" ? approvedReview() : storyResponse(panels.slice(0, 2));
+    }
     if (url.endsWith("/edits")) return new Response("test error", { status: 400 });
     return Response.json({ data: [{ b64_json: (await solid("1152x1536", "white")).toString("base64") }] });
   };
@@ -114,6 +128,7 @@ test("production plans once, draws each panel, and publishes only a finished com
     const images = [];
     let plans = 0;
     const result = await generateNoteArtBatch([entry], "fixture", {
+      reviewImage: async () => [],
       requestScene: (options) => requestNoteScene({
         ...options, fetchImpl: async (_url, request) => {
           plans++;
@@ -154,4 +169,35 @@ test("production plans once, draws each panel, and publishes only a finished com
       assert.equal(entry.note.image, "/notes-art/sample.webp");
     }
   }
+});
+
+test("panels redraw independently and only an approved first panel becomes a reference", async () => {
+  const first = await solid("1152x1536", "red");
+  const approved = await solid("1152x1536", "green");
+  const shots = panels.slice(0, 2).map((panel, i) => ({
+    ...panel, sourceExcerpt: ["呆呆猪回家。", "白白菜开门。"][i]
+  }));
+  const fixes = ["Only two hind legs.", "The listener is relieved."];
+  let draws = 0, reviews = 0, writes = 0;
+  const result = await generateNoteArtBatch([{ slug: "sample", note: { ...note } }], "fixture", {
+    requestScene: async () => ({ layout: "panels", continuity: "屋内暖光。", panels: shots }),
+    requestImage: async ({ referenceImages, prompt }) => {
+      const panel = Math.floor(draws / 2);
+      assert.deepEqual(referenceImages, panel ? [approved] : []);
+      assert.ok(prompt.includes(shots[panel].moment));
+      assert.equal(prompt.includes(fixes[panel]), draws % 2 === 1);
+      assert.ok(!prompt.includes(fixes[1 - panel]));
+      return draws++ % 2 === 0 ? first : approved;
+    },
+    reviewImage: async ({ image, shot }) => {
+      const panel = Math.floor(reviews / 2);
+      assert.equal(shot.sourceExcerpt, shots[panel].sourceExcerpt);
+      if (reviews++ % 2 === 1) { assert.deepEqual(image, approved); return []; }
+      assert.deepEqual(image, first);
+      return [{ category: panel ? "emotion" : "anatomy", correction: fixes[panel] }];
+    },
+    writeImage: async () => { writes++; }, logger: { log() {}, error() {} }, warning() {}
+  });
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual([draws, reviews, writes], [4, 4, 1]);
 });

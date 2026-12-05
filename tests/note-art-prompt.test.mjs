@@ -141,6 +141,7 @@ test("the planner selects a layout and a contiguous passage from the whole numbe
   assert.equal(request.model, process.env.OPENAI_SCENE_MODEL || "gpt-6.2-sol");
   assert.deepEqual(request.reasoning, { effort: "high" });
   assert.match(request.instructions, /默认选 single/);
+  assert.match(request.instructions, /moment 里交代原文能支持的反应缘由和指向/);
   assert.match(request.instructions, /只有[^。]*单独画都讲不清楚时，才选 panels/);
   const sent = JSON.parse(request.input);
   assert.equal(sent.sentences.map(({ text }) => text).join(""), input.body);
@@ -148,6 +149,8 @@ test("the planner selects a layout and a contiguous passage from the whole numbe
   assert.deepEqual(sent.roster, input.roster);
   assert.deepEqual(sent.markers, ["小猪"]);
   assert.match(buildArtPrompt(expected, input), /不分格/);
+  assert.match(buildArtPrompt(expected, input), /情绪指向谁或哪件事/);
+  assert.match(buildArtPrompt(expected, input), /两条前肢和两条后腿/);
   assert.doesNotMatch(buildArtPrompt(expected, input), /连续分镜/);
   for (const [firstSentence, lastSentence] of [[0, 1], [2, 1], [2, 5], [1.5, 2]]) {
     message.content[0].text = JSON.stringify({ scene: { ...scene, firstSentence, lastSentence } });
@@ -156,9 +159,9 @@ test("the planner selects a layout and a contiguous passage from the whole numbe
   assert.equal(request.store, false);
   assert.equal(request.text.format.strict, true);
   payload = { status: "incomplete", output: [message] };
-  await assert.rejects(requestNoteScene(options), /completed scene/);
+  await assert.rejects(requestNoteScene(options), /completed response for note_scene/);
   payload = { status: "completed", output: [{ type: "message", content: [{ type: "refusal" }] }] };
-  await assert.rejects(requestNoteScene(options), /completed scene/);
+  await assert.rejects(requestNoteScene(options), /completed response for note_scene/);
 });
 
 test("forced note art selects only the exact derived slug, including notes with art", () => {
