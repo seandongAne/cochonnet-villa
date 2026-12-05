@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import site from "../content/site.json" with { type: "json" };
 import { syncNoteGallery } from "./sync-note-gallery.mjs";
+import { renderReviewedShot, requestArtReview } from "./note-art-review.mjs";
 import { panelSlots, renderPanels } from "./note-art-panels.mjs";
 // Generates a cute piglet comic illustration for every 猪猪小记 post that
 // doesn't have one yet, using the OpenAI Image API (gpt-image-2.5-sunburst), and stamps
@@ -23,6 +24,7 @@ import {
 import {
   assertValidWebp,
   parseBoundedPositiveInteger,
+  requestArtDecision,
   requestGeneratedWebp,
   writeFileAtomically
 } from "./note-art-runtime.mjs";
@@ -196,7 +198,11 @@ const PANEL_STUDY_INSTRUCTIONS = [
 
 const HOOF_DIRECTION = "按这一刻的原文动作安排每只猪的前蹄。躺在床上、窝在被子里或入睡时，前蹄放松或按原文牵手、拉被角，不拿用于辨认角色的标志性道具。";
 
+const EMOTION_DIRECTION = "结合前后文辨认谁因为什么而有反应、情绪指向谁或哪件事。用眉眼、嘴角、视线和姿态传达原文支持的情绪与强度。听者、传话者和情绪的对象可能不同。感叹号和夸张的对白本身不足以说明角色在对眼前的人发火。角色外形资料中的惯常表情也随这一刻的原文调整。";
+
 const CAST_INSTRUCTIONS = [
+  EMOTION_DIRECTION,
+  "在每格的 moment 里交代原文能支持的反应缘由和指向，落到这一刻能看见的动作；平静或含蓄的场面也可以保持平静。",
   "roster 是完整的住户和来宾名册，供核对正名和别名。根据小记的称呼、指代和动作判断谁在场，cast 只填这一幕能辨认出的名册角色正名。没有身份线索的普通小猪或其他来宾不猜成名册角色，也不额外安排入画。",
   "名册中的 sceneCue 是特定活动下的习惯。只有原文中的角色正在做相应的事，且与当下的动作相容时，才把这个细节写进 moment。",
   HOOF_DIRECTION,
@@ -228,30 +234,15 @@ export async function requestNoteScene({ input: { title, body, markers, roster }
     strictObject({ layout: { type: "string", enum: ["single"] }, ...properties }),
     strictObject({ layout: { type: "string", enum: ["panels"] }, ...storyboard })
   ] } });
-  const response = await fetchImpl("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    body: JSON.stringify({
-      model: process.env.OPENAI_SCENE_MODEL || "gpt-6.2-sol",
-      reasoning: { effort: "high" },
-      store: false,
-      instructions: [
-        panelStudy ? "为猪猪小记规划连续分镜。" : SINGLE_SCENE_INSTRUCTIONS + "\n只有选了 panels 时才使用以下分镜规则。",
-        PANEL_STUDY_INSTRUCTIONS, CAST_INSTRUCTIONS
-      ].join("\n"),
-      input: JSON.stringify({ title, markers, roster, sentences: sentences.map((text, i) => ({ number: i + 1, text })) }),
-      text: { format: {
-        type: "json_schema", name: panelStudy ? "note_panel_study" : "note_scene", strict: true, schema
-      } }
-    })
+  const parsed = await requestArtDecision({
+    apiKey, fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS, model: process.env.OPENAI_SCENE_MODEL || "gpt-6.2-sol",
+    instructions: [
+      panelStudy ? "为猪猪小记规划连续分镜。" : SINGLE_SCENE_INSTRUCTIONS + "\n只有选了 panels 时才使用以下分镜规则。",
+      PANEL_STUDY_INSTRUCTIONS, CAST_INSTRUCTIONS
+    ].join("\n"),
+    input: JSON.stringify({ title, markers, roster, sentences: sentences.map((text, i) => ({ number: i + 1, text })) }),
+    name: panelStudy ? "note_panel_study" : "note_scene", schema
   });
-  if (!response.ok) throw new Error(`Scene planning failed (HTTP ${response.status})`);
-  const result = await response.json();
-  const message = result.output?.find((item) => item.type === "message");
-  const output = message?.content?.find((part) => part.type === "output_text");
-  if (result.status !== "completed" || !output?.text) throw new Error("Scene planner did not return a completed scene");
-  const parsed = JSON.parse(output.text);
   const plan = panelStudy ? parsed : parsed.scene;
   function withExcerpt({ firstSentence, lastSentence, ...scene }) {
     if (!Number.isInteger(firstSentence) || !Number.isInteger(lastSentence) ||
@@ -307,6 +298,8 @@ export function buildArtPrompt(scene, { body, markers = [] }, { portrait = false
     excerpt,
     "用作者的措辞把握动作、表情和情绪，保留原文的语气。出镜角色以选定的场景为准，原文中仅被提及的人物不要入画。原句和标记都不要画成文字。",
     ...identities,
+    EMOTION_DIRECTION,
+    "每只猪各有两条前肢和两条后腿，每条只连接一个分趾蹄。让可见的蹄子能沿轮廓追溯到各自的身体；允许被衣物、被子、其他角色或画框自然遮住。优先采用肢体轮廓容易辨认的姿势。",
     HOOF_DIRECTION,
     "同一个镜头中每个角色只出现一次，动作、配饰只属于它自己。按场景写出的角色和人数构图，不额外添加旁观者或背景角色。",
     scene.fullHerd
@@ -458,6 +451,7 @@ export async function generateNoteArtBatch(
     maximumAttempts = MAXIMUM_API_ATTEMPTS,
     requestScene = requestNoteScene,
     requestImage = requestGeneratedWebp,
+    reviewImage = requestArtReview,
     writeImage = writeFileAtomically,
     now = () => new Date().toISOString(),
     logger = console,
@@ -474,17 +468,20 @@ export async function generateNoteArtBatch(
       const scene = await requestScene({ input, apiKey });
       logger.log(`Planned layout: ${scene.layout ?? "single"}`);
       const options = { apiUrl, apiKey, model, quality, size, timeoutMs, maximumAttempts, logger };
+      const draw = (imageOptions, shot = scene) => renderReviewedShot({
+        imageOptions, shot, body: input.body, requestImage, reviewImage
+      });
       let rendered;
       if (scene.layout === "panels") {
         const shots = buildPanelShots(scene, input);
         logger.log(`Rendering ${shots.length} separate panels.`);
-        rendered = await renderPanels(shots, { ...options, requestImage });
+        rendered = await renderPanels(shots, { ...options, requestImage: draw });
       } else {
         const prompt = buildArtPrompt(scene, input);
         const excerpt = scene.sourceExcerpt.trim();
         logger.log(`Selected source excerpt (UTF-16 offset, length): ${input.body.indexOf(excerpt)}, ${excerpt.length}`);
         logger.log(`Planned recurring cast: ${scene.fullHerd ? "full herd; " : ""}${scene.cast.join(", ") || "(none named)"}`);
-        rendered = await requestImage({ ...options, prompt });
+        rendered = await draw({ ...options, prompt });
       }
       const image = assertValidWebp(rendered, { expectedSize: size });
       await writeImage(path.join(artDirectory, `${entry.slug}.webp`), image);
@@ -566,6 +563,7 @@ export async function runNoteArt({
   readImage = readFile,
   requestScene = requestNoteScene,
   requestImage = requestGeneratedWebp,
+  reviewImage = requestArtReview,
   writeImage = writeFileAtomically,
   logger = console,
   warning = warn
@@ -620,6 +618,7 @@ export async function runNoteArt({
     size: expectedSize,
     requestScene,
     requestImage,
+    reviewImage,
     writeImage,
     logger,
     warning

@@ -43,7 +43,7 @@ export async function renderPanels(shots, {
     const image = await requestImage({
       ...imageOptions, apiUrl: referenceImages.length ? new URL("edits", apiUrl).href : apiUrl,
       size: shot.size, prompt: shot.prompt, referenceImages
-    });
+    }, shot);
     await onPanel?.(index, image);
     images.push(image);
   }
