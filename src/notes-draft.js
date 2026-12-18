@@ -3,12 +3,14 @@
 // /admin/notes/ editor for both tiers: the per-keystroke localStorage draft
 // and the 5-minute-idle cloud backup on the `notes-drafts` branch.
 
-import { normalizeNotes } from "./render-notes.js";
+import { deriveNoteSlug, mergeRemoteNotes, normalizeNotes } from "./render-notes.js";
 
 export const NOTES_DRAFT_VERSION = 2;
 
-export function buildDraftPayload({ editingSlug, form, stagedDirty, stagedNotes, savedAt } = {}) {
+export function buildDraftPayload({ editingSlug, form, stagedDirty, stagedNotes, newSlugs, savedAt } = {}) {
   const dirty = Boolean(stagedDirty);
+  const staged = dirty ? normalizeNotes({ notes: Array.isArray(stagedNotes) ? stagedNotes : [] }) : [];
+  const pending = new Set(Array.isArray(newSlugs) ? newSlugs : []);
 
   return {
     version: NOTES_DRAFT_VERSION,
@@ -23,7 +25,9 @@ export function buildDraftPayload({ editingSlug, form, stagedDirty, stagedNotes,
     // The staged list is only meaningful while it differs from GitHub; a
     // clean list is re-fetched instead of restored.
     stagedDirty: dirty,
-    stagedNotes: dirty ? normalizeNotes({ notes: Array.isArray(stagedNotes) ? stagedNotes : [] }) : []
+    stagedNotes: staged,
+    // A date-based slug assigned offline is provisional, never permission to edit.
+    newSlugs: staged.filter(note => pending.has(note.slug)).map(note => note.slug)
   };
 }
 
@@ -51,8 +55,31 @@ export function parseDraftPayload(raw) {
     form,
     stagedDirty: Boolean(value.stagedDirty) && Array.isArray(value.stagedNotes),
     stagedNotes: Array.isArray(value.stagedNotes) ? value.stagedNotes : [],
+    newSlugs: value.newSlugs,
     savedAt: Number(value.savedAt) || 0
   });
+}
+
+// Reserve every local and remote address before assigning any replacement.
+// An identical remote entry can be a successful PUT whose response was lost.
+export function mergeStagedNotes({ notes, newSlugs, editingSlug }, remoteNotes) {
+  const remote = new Map(remoteNotes.map(note => [note.slug, note]));
+  const taken = new Set([...remote.keys(), ...notes.map(note => note.slug)]);
+  const pending = new Set(newSlugs);
+  const local = notes.map(note => {
+    const twin = remote.get(note.slug);
+    if (!twin || !pending.has(note.slug)) return note;
+    pending.delete(note.slug);
+    if (["title", "date", "body", "mood"].every(key => note[key] === twin[key])) return twin;
+
+    const { title, date, mood, body } = note;
+    const slug = deriveNoteSlug({ date }, taken);
+    taken.add(slug);
+    pending.add(slug);
+    if (editingSlug === note.slug) editingSlug = slug;
+    return { slug, title, date, mood, body };
+  });
+  return { notes: mergeRemoteNotes(local, remoteNotes), newSlugs: [...pending], editingSlug };
 }
 
 export function draftHasContent(draft) {

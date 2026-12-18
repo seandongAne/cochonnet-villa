@@ -95,7 +95,7 @@ const title = "猪猪小记编辑室 | Cochonnet Villa";
           <section class="card editor-card" id="editor-card">
             <div class="editor-topbar">
               <div class="editor-topbar-row">
-                <h2>编辑器</h2>
+                <h2 id="editor-mode" aria-live="polite">正在写新篇</h2>
                 <div class="editor-topbar-buttons">
                   <button class="button button-muted" id="editor-float-button" type="button">弹出窗口</button>
                   <button class="button button-primary" id="publish-button-top" type="button">发布到 GitHub</button>
@@ -132,6 +132,7 @@ const title = "猪猪小记编辑室 | Cochonnet Villa";
             </div>
             <div class="studio-actions" style="margin-top: 1rem;">
               <button class="button button-primary" id="save-note-button" type="button">收进列表</button>
+              <button class="button button-muted" id="save-as-new-button" type="button" hidden>另存为新篇，保留原文</button>
               <button class="button button-muted" id="delete-note-button" type="button">清空重写</button>
               <button class="button button-muted" id="backup-draft-button" type="button">备份草稿</button>
             </div>
@@ -447,6 +448,15 @@ const title = "猪猪小记编辑室 | Cochonnet Villa";
     margin-top: 0;
     padding: 0.5rem 0.75rem;
     font-size: 0.9rem;
+  }
+
+  .notes-studio #editor-mode {
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .notes-studio #editor-mode[data-mode="edit"] {
+    color: #854216;
   }
 
   .notes-studio .editor-topbar-buttons {

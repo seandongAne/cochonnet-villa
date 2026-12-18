@@ -8,14 +8,15 @@ import {
   applyNoteEdit,
   canonicalizeNoteMarkdown,
   canonicalizeNotesMarkdown,
+  deriveNoteSlug,
   findNoteMarkdownIssues,
-  mergeRemoteNotes,
   normalizeNotes,
   renderNoteBody,
   formatNoteDate
 } from "./render-notes.js";
 import {
   buildDraftPayload,
+  mergeStagedNotes,
   parseDraftPayload,
   draftHasContent,
   chooseDraftSource,
@@ -116,6 +117,8 @@ export function initNotesAdmin() {
     dateInput: document.querySelector("#date-input"),
     moodInput: document.querySelector("#mood-input"),
     bodyInput: document.querySelector("#body-input"),
+    editorMode: document.querySelector("#editor-mode"),
+    saveAsNewButton: document.querySelector("#save-as-new-button"),
     saveNoteButton: document.querySelector("#save-note-button"),
     deleteNoteButton: document.querySelector("#delete-note-button"),
     editorStatus: document.querySelector("#editor-status"),
@@ -140,6 +143,10 @@ export function initNotesAdmin() {
     token: "",
     sha: "",
     notes: [],
+    remoteNotes: [],
+    newSlugs: [],
+    revision: 0,
+    readId: 0,
     dirty: false,
     publishing: false,
     editingSlug: null,
@@ -149,6 +156,7 @@ export function initNotesAdmin() {
     remoteKnown: false,
     // Cloud draft bookkeeping.
     cloudDraftSha: "",
+    canClearCloud: false,
     cloudTimer: null,
     cloudDirty: false,
     lastCloudKey: "",
@@ -277,6 +285,7 @@ export function initNotesAdmin() {
       form: currentForm(),
       stagedDirty: state.dirty,
       stagedNotes: state.notes,
+      newSlugs: state.newSlugs,
       savedAt: Date.now()
     });
   }
@@ -284,6 +293,7 @@ export function initNotesAdmin() {
   // Tier 1: every change persists the full editor state (form + staged list)
   // to this browser, and arms the tier-2 idle timer.
   function saveDraft() {
+    state.revision += 1;
     try {
       window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(currentDraftPayload()));
     } catch {
@@ -295,6 +305,7 @@ export function initNotesAdmin() {
   }
 
   function clearDraft() {
+    state.revision += 1;
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
@@ -394,7 +405,8 @@ export function initNotesAdmin() {
     }
   }
 
-  async function putCloudDraft(draftPayload, { keepalive = false } = {}) {
+  async function putCloudDraft(draftPayload, { keepalive = false, clearing = false } = {}) {
+    const revision = state.revision;
     const body = {
       message: "备份小记草稿",
       content: toBase64(`${JSON.stringify(draftPayload, null, 2)}\n`),
@@ -415,13 +427,15 @@ export function initNotesAdmin() {
 
     let response = await attempt();
 
-    if (response.status === 404) {
+    if (!clearing && response.status === 404) {
       // Branch doesn't exist yet — create it from main and retry once.
       await ensureDraftBranch();
+      if (revision !== state.revision) return;
       response = await attempt();
-    } else if (response.status === 409 || response.status === 422) {
+    } else if (!clearing && (response.status === 409 || response.status === 422)) {
       // Stale sha (another device backed up) — refresh and retry once.
-      await fetchCloudDraft().catch(() => {});
+      await fetchCloudDraft();
+      if (revision !== state.revision) return;
       if (state.cloudDraftSha) {
         body.sha = state.cloudDraftSha;
       } else {
@@ -438,6 +452,7 @@ export function initNotesAdmin() {
     const payload = await response.json();
     state.cloudDraftSha = payload.content?.sha || state.cloudDraftSha;
     state.lastCloudKey = draftContentKey(draftPayload);
+    state.canClearCloud = !clearing;
   }
 
   async function backupDraftToCloud({ manual = false, keepalive = false } = {}) {
@@ -448,6 +463,7 @@ export function initNotesAdmin() {
       return;
     }
 
+    const revision = state.revision;
     const draftPayload = currentDraftPayload();
 
     if (!draftHasContent(draftPayload) && !manual) {
@@ -468,6 +484,7 @@ export function initNotesAdmin() {
 
     try {
       await putCloudDraft(draftPayload, { keepalive });
+      if (revision !== state.revision) return;
       state.cloudDirty = false;
       const time = new Date(draftPayload.savedAt).toLocaleTimeString("zh-CN", {
         hour: "2-digit",
@@ -487,17 +504,9 @@ export function initNotesAdmin() {
   }
 
   async function clearCloudDraft() {
-    if (!state.token) {
-      return;
-    }
-
-    await fetchCloudDraft().catch(() => {});
-
-    if (!state.cloudDraftSha) {
-      return;
-    }
-
-    await putCloudDraft(buildDraftPayload({ savedAt: Date.now() }));
+    // Never clear a skipped startup draft or retry over another device's SHA.
+    if (!state.token || !state.canClearCloud || !state.cloudDraftSha) return;
+    await putCloudDraft(buildDraftPayload({ savedAt: Date.now() }), { clearing: true });
   }
 
   function updatePreview() {
@@ -538,14 +547,14 @@ export function initNotesAdmin() {
     renderStaleBanner();
   }
 
-  // True when the open form holds a publishable note that differs from its
+  // True when the open form holds even a partial note that differs from its
   // staged twin — i.e. the author wrote/edited something but hasn't clicked
   // 收进列表 yet, so publishing now would not include it.
   function formIsUnstaged() {
     const title = elements.titleInput.value.trim();
     const body = canonicalizeNoteMarkdown(elements.bodyInput.value);
 
-    if (!title || !body.trim()) {
+    if (!state.editingSlug && !title && !body.trim() && !elements.moodInput.value.trim()) {
       return false;
     }
 
@@ -592,7 +601,20 @@ export function initNotesAdmin() {
     button.setAttribute("aria-expanded", state.listExpanded ? "true" : "false");
   }
 
+  function renderMode() {
+    const original = state.remoteNotes.find(note => note.slug === state.editingSlug);
+    const pending = state.newSlugs.includes(state.editingSlug);
+    const editing = state.editingSlug && !pending;
+    elements.editorMode.dataset.mode = editing ? "edit" : "new";
+    elements.editorMode.textContent = editing
+      ? `正在修改《${original?.title || state.editingSlug}》`
+      : pending ? "正在写新篇 · 已收进列表" : "正在写新篇";
+    elements.saveNoteButton.textContent = editing ? "更新这篇" : "收进列表";
+    elements.saveAsNewButton.hidden = !original;
+  }
+
   function renderList() {
+    renderMode();
     elements.notesList.innerHTML = "";
     renderListToggle();
 
@@ -635,6 +657,7 @@ export function initNotesAdmin() {
       editButton.className = "button button-muted";
       editButton.textContent = "编辑";
       editButton.addEventListener("click", () => {
+        if (formIsUnstaged() && !window.confirm("当前内容还没收进列表。放弃这些修改，切换到另一篇吗？")) return;
         state.editingSlug = note.slug;
         fillForm(note);
         saveDraft();
@@ -644,6 +667,7 @@ export function initNotesAdmin() {
 
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
+      deleteButton.disabled = state.publishing;
       deleteButton.className = "button button-muted";
       deleteButton.textContent = "删除";
       deleteButton.addEventListener("click", () => {
@@ -652,6 +676,7 @@ export function initNotesAdmin() {
         }
 
         state.notes = state.notes.filter((entry) => entry.slug !== note.slug);
+        state.newSlugs = state.newSlugs.filter(slug => slug !== note.slug);
 
         if (state.editingSlug === note.slug) {
           state.editingSlug = null;
@@ -669,7 +694,8 @@ export function initNotesAdmin() {
     }
   }
 
-  function saveCurrent() {
+  function saveCurrent(asNew = false) {
+    if (state.publishing) return;
     const title = elements.titleInput.value.trim();
     const markdownIssues = findNoteMarkdownIssues(elements.bodyInput.value);
     const body = canonicalizeNoteMarkdown(elements.bodyInput.value);
@@ -689,7 +715,19 @@ export function initNotesAdmin() {
     // applyNoteEdit also handles a restored draft whose editingSlug is not in
     // the list (never published): the save inserts instead of silently
     // mapping over nothing.
-    const result = applyNoteEdit(state.notes, state.editingSlug, { title, date, mood, body });
+    // A cancelled overwrite can still be split after it was staged. Restore
+    // only that original, leaving all other staged changes untouched.
+    const original = state.remoteNotes.find(note => note.slug === state.editingSlug);
+    const list = asNew && original
+      ? state.notes.map(note => note.slug === original.slug ? original : note)
+      : state.notes;
+    const target = asNew ? null : state.editingSlug;
+    // Keep addresses of staged deletions reserved until the PUT succeeds.
+    const slug = target || deriveNoteSlug({ date }, new Set(
+      [...list, ...state.remoteNotes].map(note => note.slug)
+    ));
+    const result = applyNoteEdit(list, slug, { title, date, mood, body });
+    if (!target) state.newSlugs.push(result.slug);
     state.notes = result.notes;
     state.editingSlug = result.slug;
     markDirty();
@@ -704,6 +742,7 @@ export function initNotesAdmin() {
   }
 
   function startNewNote() {
+    if (formIsUnstaged() && !window.confirm("当前内容还没收进列表。放弃这些修改，开始写新篇吗？")) return;
     state.editingSlug = null;
     fillForm(null);
     saveDraft();
@@ -746,13 +785,14 @@ export function initNotesAdmin() {
   // committing to it — the banner's promise has to be about *this* snapshot.
   function applyRemote(remote, { discardLocal = false } = {}) {
     state.sha = remote.sha;
+    state.remoteNotes = remote.notes;
     state.remoteKnown = true;
     markRemoteFresh();
 
     if (state.dirty && !discardLocal) {
       // The author staged edits while this request was in flight — merge the
       // remote list underneath instead of clobbering them, and stay dirty.
-      state.notes = mergeRemoteNotes(state.notes, remote.notes);
+      Object.assign(state, mergeStagedNotes(state, remote.notes));
       renderList();
       saveDraft();
       setStatus(
@@ -763,6 +803,8 @@ export function initNotesAdmin() {
       return;
     }
 
+    if (state.newSlugs.includes(state.editingSlug)) state.editingSlug = null;
+    state.newSlugs = [];
     state.notes = remote.notes;
     state.dirty = false;
     renderList();
@@ -777,6 +819,9 @@ export function initNotesAdmin() {
   }
 
   async function fetchNotes({ discardLocal = false } = {}) {
+    if (state.publishing) return;
+    const readId = ++state.readId;
+    const revision = state.revision;
     setStatus(elements.listStatus, "正在从 GitHub 读取小记……");
 
     let remote;
@@ -784,10 +829,18 @@ export function initNotesAdmin() {
     try {
       remote = await fetchRemote();
     } catch (error) {
+      if (readId !== state.readId) return;
       throw new Error(readFailureMessage(error));
     }
 
-    applyRemote(remote, { discardLocal });
+    if (readId !== state.readId) return;
+    applyRemote(remote, { discardLocal: discardLocal && revision === state.revision });
+  }
+
+  function pendingConflicts(remoteNotes) {
+    // New entries get a fresh address at merge time, never a local-wins edit.
+    const edits = state.notes.filter(note => !state.newSlugs.includes(note.slug));
+    return state.dirty ? findMergeConflicts(edits, remoteNotes) : [];
   }
 
   function renderStaleBanner() {
@@ -803,9 +856,7 @@ export function initNotesAdmin() {
     if (elements.staleBannerText) {
       // Recompute on every render: staging a further edit can newly contest a
       // slug, and the notice must name exactly what a sync would overwrite.
-      state.staleConflicts = state.dirty
-        ? findMergeConflicts(state.notes, state.staleRemoteNotes)
-        : [];
+      state.staleConflicts = pendingConflicts(state.staleRemoteNotes);
 
       // Whatever the notice names is, from here on, something the author has
       // been told about.
@@ -920,6 +971,13 @@ export function initNotesAdmin() {
     const publishButtonLabel = elements.publishButton?.textContent || "发布到 GitHub";
     const publishButtonTopLabel = elements.publishButtonTop?.textContent || "发布到 GitHub";
     state.publishing = true;
+    state.readId += 1;
+    // The list sent by this request must stay fixed. The author can still
+    // start a new form and type while waiting for GitHub.
+    elements.saveNoteButton.disabled = true;
+    elements.saveAsNewButton.disabled = true;
+    elements.reloadButton.disabled = true;
+    renderList();
 
     if (elements.publishButton) {
       elements.publishButton.disabled = true;
@@ -936,7 +994,7 @@ export function initNotesAdmin() {
     try {
       if (!state.remoteKnown) {
         // The initial read failed, so the local list may be missing notes that
-        // already live on GitHub. Sync first; local edits win on slug clashes.
+        // already live on GitHub. Resolve provisional addresses before PUT.
         setPublishStatus("先和 GitHub 同步一次，避免覆盖已发布的小记……");
 
         let remote;
@@ -953,15 +1011,26 @@ export function initNotesAdmin() {
           return;
         }
 
-        state.notes = mergeRemoteNotes(state.notes, remote.notes);
-        state.sha = remote.sha;
-        state.remoteKnown = true;
-        renderList();
+        applyRemote(remote);
       }
 
       // A restored draft can contain a staged list created by an older editor.
       // Canonicalize the whole outgoing collection, not only the open form.
       state.notes = canonicalizeNotesMarkdown(state.notes);
+      // Check the entire outgoing list, including legacy drafts and synced
+      // edits. The PUT below stays conditional on this same snapshot's SHA.
+      const changes = findMergeConflicts(state.notes, state.remoteNotes);
+      if (changes.length) {
+        const names = changes.map(({ slug, title }) => {
+          const original = state.remoteNotes.find(note => note.slug === slug);
+          return `${original.date}《${original.title}》${title === original.title ? "" : ` → 《${title}》`}`;
+        });
+        if (!window.confirm(`这次发布会改写以下已发布的小记，并沿用原配图：\n${names.join("\n")}\n\n确定改写吗？如果想保留两篇，请取消并选择「另存为新篇，保留原文」。`)) {
+          setPublishStatus("已取消发布。若想保留两篇，请在要拆分的小记中选择「另存为新篇，保留原文」。", "warning");
+          return;
+        }
+      }
+      const revision = state.revision;
       setPublishStatus("正在提交到 GitHub……");
 
       const body = {
@@ -990,7 +1059,11 @@ export function initNotesAdmin() {
         const detail = errorPayload?.message || `GitHub 返回 ${response.status}。`;
 
         if (response.status === 409 || response.status === 422) {
-          throw new Error(`${detail} 可能有别处的修改，点「重新读取」后再试。`);
+          state.stale = true;
+          state.staleRemoteNotes = [];
+          state.acknowledgedConflicts = [];
+          renderStaleBanner();
+          throw new Error(`${detail} 列表修改已保留，请先点「同步最新内容」再试。`);
         }
 
         throw githubError(response, detail);
@@ -999,13 +1072,18 @@ export function initNotesAdmin() {
       const payload = await response.json();
       state.sha = payload.content?.sha || state.sha;
       state.dirty = false;
+      state.remoteNotes = state.notes;
+      state.newSlugs = [];
       markRemoteFresh();
-      clearDraft();
-
-      if (formIsUnstaged()) {
-        // The open form's uncollected edits were not part of this publish —
-        // re-save them as a draft so closing the page can't lose them.
+      if (!formIsUnstaged() && revision === state.revision) {
+        state.editingSlug = null;
+        fillForm(null);
+        clearDraft();
+        setStatus(elements.editorStatus, "已发布，下一篇会单独保存。", "success");
+      } else {
+        // Preserve even a partial title typed while the PUT was in flight.
         saveDraft();
+        setStatus(elements.editorStatus, "当前表单已保留，未收进列表的内容仍是草稿。", "warning");
       }
 
       setPublishStatus(
@@ -1015,6 +1093,10 @@ export function initNotesAdmin() {
       showPublishSuccess();
     } finally {
       state.publishing = false;
+      elements.saveNoteButton.disabled = false;
+      elements.saveAsNewButton.disabled = false;
+      elements.reloadButton.disabled = false;
+      renderList();
 
       if (elements.publishButton) {
         elements.publishButton.disabled = false;
@@ -1032,6 +1114,9 @@ export function initNotesAdmin() {
 
   async function restoreDraft() {
     const local = readLocalDraft();
+    if (draftHasContent(local)) restoreForm(local, "local");
+    else fillForm(null);
+    const revision = state.revision;
     let cloud = null;
 
     try {
@@ -1040,29 +1125,30 @@ export function initNotesAdmin() {
       // Offline or API hiccup — fall back to the local tier.
     }
 
+    // A local click or keystroke always wins over a late startup response.
+    if (revision !== state.revision || state.publishing || state.remoteKnown) return;
     const source = chooseDraftSource(local, cloud);
+    state.canClearCloud = source === "cloud" ||
+      (source === "local" && local.editingSlug === cloud?.editingSlug);
+    if (source === "cloud") restoreForm(cloud, "cloud");
+  }
 
-    if (!source) {
-      fillForm(null);
-      return;
-    }
-
-    const draft = source === "cloud" ? cloud : local;
-
+  function restoreForm(draft, source) {
     state.editingSlug = draft.editingSlug;
+    state.newSlugs = draft.newSlugs;
+    state.notes = draft.stagedNotes;
+    state.dirty = draft.stagedDirty;
+    renderList();
     elements.titleInput.value = draft.form.title;
     elements.dateInput.value = draft.form.date || todayString();
     elements.moodInput.value = draft.form.mood;
     elements.bodyInput.value = draft.form.body;
     updatePreview();
 
-    if (draft.stagedDirty && draft.stagedNotes.length) {
-      // The staged-but-unpublished list comes back too; the pending
-      // fetchNotes() will merge the remote list underneath it.
-      state.notes = draft.stagedNotes;
-      state.dirty = true;
-      renderList();
+    if (draft.stagedDirty) {
       setPublishStatus("恢复了还没发布的列表修改，记得点「发布到 GitHub」。", "warning");
+    } else {
+      setPublishStatus("草稿还没收进列表。");
     }
 
     setStatus(
@@ -1077,7 +1163,8 @@ export function initNotesAdmin() {
   elements.saveTokenButton?.addEventListener("click", saveToken);
   elements.clearTokenButton?.addEventListener("click", clearToken);
   elements.newNoteButton?.addEventListener("click", startNewNote);
-  elements.saveNoteButton?.addEventListener("click", saveCurrent);
+  elements.saveNoteButton?.addEventListener("click", () => saveCurrent());
+  elements.saveAsNewButton?.addEventListener("click", () => saveCurrent(true));
   elements.deleteNoteButton?.addEventListener("click", () => {
     startNewNote();
   });
@@ -1108,10 +1195,11 @@ export function initNotesAdmin() {
   // on top and the remote list is merged underneath, which is exactly what the
   // banner promises.
   elements.staleSyncButton?.addEventListener("click", async () => {
-    if (elements.staleSyncButton.disabled) {
+    if (elements.staleSyncButton.disabled || state.publishing) {
       return;
     }
 
+    const readId = ++state.readId;
     elements.staleSyncButton.disabled = true;
     elements.staleSyncButton.setAttribute("aria-busy", "true");
     setStatus(elements.listStatus, "正在从 GitHub 读取小记……");
@@ -1123,7 +1211,8 @@ export function initNotesAdmin() {
       // overwrite it silently, and worse, adopting the new sha would remove
       // the 409 that would otherwise have stopped the publish.
       const remote = await fetchRemote();
-      const conflicts = state.dirty ? findMergeConflicts(state.notes, remote.notes) : [];
+      if (readId !== state.readId) return;
+      const conflicts = pendingConflicts(remote.notes);
       const unseen = findUnacknowledgedConflicts(conflicts, state.acknowledgedConflicts);
 
       if (unseen.length) {
@@ -1206,6 +1295,7 @@ export function initNotesAdmin() {
   loadToken();
   (async () => {
     await restoreDraft();
+    if (state.remoteKnown || state.publishing) return;
 
     try {
       await fetchNotes();

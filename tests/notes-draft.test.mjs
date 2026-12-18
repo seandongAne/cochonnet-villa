@@ -7,7 +7,8 @@ import {
   parseDraftPayload,
   draftHasContent,
   chooseDraftSource,
-  draftContentKey
+  draftContentKey,
+  mergeStagedNotes
 } from "../src/notes-draft.js";
 
 test("buildDraftPayload canonicalizes the editor state", () => {
@@ -103,4 +104,30 @@ test("draftContentKey ignores savedAt so unchanged drafts skip cloud commits", (
   assert.equal(draftContentKey(a), draftContentKey(b));
   assert.notEqual(draftContentKey(b), draftContentKey(c));
   assert.equal(draftContentKey(null), "");
+});
+
+test("offline same-day inserts stay separate through draft restore and repeated sync", () => {
+  const date = "2026-12-16";
+  const stagedNotes = [date, date + "-2"].map(slug => ({ slug, title: slug, date, mood: "", body: "new" }));
+  const remote = [date, date + "-3"].map(slug => ({
+    slug, title: slug, date, mood: "", body: "old", image: `/notes-art/${slug}.webp`
+  }));
+  const draft = parseDraftPayload(JSON.stringify(buildDraftPayload({
+    editingSlug: date, stagedDirty: true, stagedNotes, newSlugs: [date, date + "-2", "removed"]
+  })));
+  assert.deepEqual(draft.newSlugs, [date, date + "-2"]);
+  const merged = mergeStagedNotes({ ...draft, notes: draft.stagedNotes }, remote);
+  assert.equal(merged.editingSlug, date + "-4");
+  assert.equal(merged.notes.length, 4);
+  assert.deepEqual(merged.notes.slice(2), remote);
+  assert.deepEqual(merged.notes.slice(0, 2).map(note => note.image), [undefined, undefined]);
+  assert.deepEqual(mergeStagedNotes(merged, remote), merged);
+});
+
+test("a lost publish response does not duplicate a recovered note or strip its new art", () => {
+  const note = { slug: "2026-12-16", title: "a", date: "2026-12-16", mood: "", body: "b" };
+  const remote = [{ ...note, image: "/notes-art/2026-12-16.webp" }];
+  const merged = mergeStagedNotes({ notes: [note], newSlugs: [note.slug], editingSlug: note.slug }, remote);
+  assert.deepEqual(merged.notes, remote);
+  assert.deepEqual(merged.newSlugs, []);
 });
