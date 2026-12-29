@@ -24,17 +24,18 @@ function labelTexture(title, subtitle = '', background = '#ead2a5', color = '#4d
   return texture;
 }
 
-export function CinemaSign({ title = 'THE MIDNIGHT MATINEE', subtitle = '', size = [.9, .13], background = '#ead2a5', color = '#4d303c', vertical = false, ...props }) {
+export function CinemaSign({ title = 'THE MIDNIGHT MATINEE', subtitle = '', size = [.9, .13], background = '#ead2a5', color = '#4d303c', vertical = false, anisotropy = 1, ...props }) {
   const [texture, setTexture] = useState(null);
   const aspect = size[0] / size[1];
   useEffect(() => {
-    const map = labelTexture(title, subtitle, background, color, false, aspect, vertical); setTexture(map);
+    const map = labelTexture(title, subtitle, background, color, false, aspect, vertical);
+    map.anisotropy = anisotropy; setTexture(map);
     return () => map.dispose();
-  }, [title, subtitle, aspect, background, color, vertical]);
+  }, [title, subtitle, aspect, background, color, vertical, anisotropy]);
   return <mesh {...props}><planeGeometry args={size} /><meshBasicMaterial key={texture?.uuid || 'loading'} map={texture} color={texture ? '#ffffff' : '#ead2a5'} toneMapped={false} /></mesh>;
 }
 
-function usePosterTexture(movie) {
+function usePosterTexture(movie, anisotropy = 1) {
   const [texture, setTexture] = useState(null);
   useEffect(() => {
     let active = true;
@@ -42,22 +43,22 @@ function usePosterTexture(movie) {
     setTexture(fallback);
     const requested = new THREE.TextureLoader().load(movie.poster, (loaded) => {
       if (!active) { loaded.dispose(); return; }
-      loaded.colorSpace = THREE.SRGBColorSpace; setTexture(loaded);
+      loaded.colorSpace = THREE.SRGBColorSpace; loaded.anisotropy = anisotropy; setTexture(loaded);
     }, undefined, () => { /* The named fallback keeps this frame readable. */ });
     return () => { active = false; fallback.dispose(); requested.dispose(); };
-  }, [movie]);
+  }, [movie, anisotropy]);
   return texture;
 }
 
-export function WallPoster({ movie, slot, onSelect, bounds, labelOffset = -.91, labelSize = [.92, .145], labelBackground, labelColor }) {
-  const texture = usePosterTexture(movie);
+export function WallPoster({ movie, slot, onSelect, bounds, labelOffset = -.91, labelSize = [.92, .145], labelBackground, labelColor, anisotropy }) {
+  const texture = usePosterTexture(movie, anisotropy);
   const image = texture?.image;
   const size = fitPoster(image?.width, image?.height, bounds);
   return <group position={slot.position} rotation={[0, slot.rotation, 0]}>
-    <mesh position={[0, 0, .065]} onClick={(event) => { event.stopPropagation(); if (event.delta < 6) onSelect(movie.id); }}>
+    <mesh position={[0, 0, .065]} onClick={onSelect && ((event) => { event.stopPropagation(); if (event.delta < 6) onSelect(movie.id); })}>
       <planeGeometry args={size} /><meshBasicMaterial key={texture?.uuid || 'loading'} map={texture} color={texture ? '#ffffff' : '#312635'} toneMapped={false} />
     </mesh>
-    <CinemaSign title={movie.title} subtitle={movie.note || (movie.year ? String(movie.year) : 'Seen together')} background={labelBackground} color={labelColor} size={labelSize} position={[0, labelOffset, .04]} />
+    <CinemaSign anisotropy={anisotropy} title={movie.title} subtitle={movie.note || (movie.year ? String(movie.year) : 'Seen together')} background={labelBackground} color={labelColor} size={labelSize} position={[0, labelOffset, .04]} />
   </group>;
 }
 

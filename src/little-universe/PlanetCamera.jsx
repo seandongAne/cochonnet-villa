@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import { landmarks } from './content.js';
-import { cameraFlight, copyPose, focusPose } from './focus-camera.js';
-import { CAMP_VIEW_BOUNDS, DRAG_THRESHOLD, PLANET_OVERVIEW_DISTANCE, moveCampingPose, planetCandidate, rotatePlanetPose, wheelPixels, zoomPlanetPose } from './planet-navigation.js';
+import { cameraFlight, copyPose, focusPose, galleryExteriorFov } from './focus-camera.js';
+import { CAMP_VIEW_BOUNDS, GALLERY_VIEW_BOUNDS, moveGalleryPose, DRAG_THRESHOLD, PLANET_OVERVIEW_DISTANCE, moveCampingPose, planetCandidate, rotatePlanetPose, wheelPixels, zoomPlanetPose } from './planet-navigation.js';
 
 // One exterior camera owner keeps pointer, wheel, pinch and authored flights in
 // the same coordinate system. RoomInterior temporarily owns the camera inside.
@@ -46,10 +46,14 @@ export default function PlanetCamera({ selected, finale, reducedMotion, resetKey
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const campsite = focusPose(landmarks.find(place => place.id === 'camping'));
+    const orbits = {
+      camping: { move: moveCampingPose, bounds: CAMP_VIEW_BOUNDS },
+      gallery: { move: moveGalleryPose, bounds: GALLERY_VIEW_BOUNDS },
+    };
+    for (const [id, orbit] of Object.entries(orbits)) orbit.home = focusPose(landmarks.find(place => place.id === id));
     const pointers = new Map();
     let drag = false; let pinch = 0; let suppressClick = false;
-    const allowed = () => pose.current && !live.current.inside && !live.current.finale && !live.current.blocked && !(live.current.selected === 'camping' && flight.current);
+    const allowed = () => pose.current && !live.current.inside && !live.current.finale && !live.current.blocked && !(orbits[live.current.selected] && flight.current);
     const updateCandidate = () => {
       const id = planetCandidate(landmarks, pose.current);
       if (id !== candidate.current) { candidate.current = id; live.current.onCandidate(id); }
@@ -62,9 +66,10 @@ export default function PlanetCamera({ selected, finale, reducedMotion, resetKey
     };
     const zoom = delta => {
       interrupt(false);
-      if (live.current.selected === 'camping') {
-        pose.current = moveCampingPose(pose.current, campsite, { zoom: delta });
-        if (delta > 0 && pose.current.position.distanceTo(campsite.target) >= CAMP_VIEW_BOUNDS.exitDistance - 1e-6) interrupt(true);
+      const orbit = orbits[live.current.selected];
+      if (orbit) {
+        pose.current = orbit.move(pose.current, orbit.home, { zoom: delta });
+        if (delta > 0 && pose.current.position.distanceTo(orbit.home.target) >= orbit.bounds.exitDistance - 1e-6) interrupt(true);
         return;
       }
       pose.current = zoomPlanetPose(pose.current, delta);
@@ -92,9 +97,10 @@ export default function PlanetCamera({ selected, finale, reducedMotion, resetKey
       }
       if (!drag && Math.hypot(pointer.x - pointer.startX, pointer.y - pointer.startY) < DRAG_THRESHOLD) return;
       drag = true; suppressClick = true; canvas.style.cursor = 'grabbing';
-      if (live.current.selected === 'camping') {
+      const orbit = orbits[live.current.selected];
+      if (orbit) {
         interrupt(false);
-        pose.current = moveCampingPose(pose.current, campsite, { dx, dy, height: live.current.height });
+        pose.current = orbit.move(pose.current, orbit.home, { dx, dy, height: live.current.height });
         return;
       }
       interrupt(true);
@@ -139,6 +145,14 @@ export default function PlanetCamera({ selected, finale, reducedMotion, resetKey
       active.elapsed = reducedMotion ? active.duration : Math.min(active.duration, active.elapsed + Math.max(0, delta));
       pose.current = active.sample(active.elapsed / active.duration);
       if (active.elapsed >= active.duration) { flight.current = null; onMoving(false); }
+    }
+    // A longer lens keeps the entrance and the far end at comparable scale.
+    const aspect = size.width / size.height;
+    const fov = selected === 'gallery' ? galleryExteriorFov(aspect) : 42;
+    const next = reducedMotion ? fov : fov + (camera.fov - fov) * Math.exp(-Math.min(delta, .1) * 6);
+    if (Math.abs(next - camera.fov) > .0001) {
+      camera.fov = next;
+      camera.updateProjectionMatrix();
     }
     camera.position.copy(pose.current.position); camera.up.copy(pose.current.up); camera.lookAt(pose.current.target);
   }, -1);

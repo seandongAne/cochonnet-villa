@@ -36,40 +36,60 @@ All stored values are UTC ISO timestamps; the UI displays Toronto local time wit
 
 ## Architecture and rendering
 
-The public collection and weekly selection are independent of the building.
-The geometry modules run in Node. React owns the moving door, interaction,
-lights, artwork textures and viewer.
+The [four design studies and standalone comparison](../art/little-universe/glasshouse-study/)
+are authoring references outside the public build. Open `preview.html` locally.
+The example artwork in the studies is independent of the live weekly draw.
+The browser captures below show the week of December 28, 2026 at 1440 × 900.
 
-- `gallery-pavilion.js` supplies the exterior and the door and sign anchors.
-  The full and distant versions share the gable, roof lantern, eight arched
-  windows and planted terrace. The distant version also appears on the Villa
-  sky planet. Keep both variants independent of birthday and gallery data.
-  The planters take the place of the generic visit flowers so the steps stay clear.
-- `gallery-interior.js` defines a 10 × 12 m room with a 6.6 m ridge. Finished
-  plaster surfaces sit at local Z = 0. The wall thickness goes outward and the
-  frame profile, picture light and caption project inward. All nine slots share
-  a 2.07 m centre line. The frames allow square and landscape works to fit
-  without stretching or cropping. Keep the mount and label backing immediately
-  behind the live planes at +65 mm and +40 mm in `WallPoster` coordinates.
-- `gallery-vault.js` builds the roof, timber ribs, fluted piers, arched windows,
-  rose windows and entrance. The unlit glazing receives no shadows and lets
-  daylight through. `GalleryLighting.jsx` uses one cached 1024-square sun
-  shadow, nine unshadowed picture lights and two entrance sconces. Preserve
-  the initial `shadow-needsUpdate` when caching the sun map.
-- `gallery-furniture.js` builds the bench, glazed pig and swan, plinths and
-  planters. The main room layout supplies their dimensions and the pedestrian
-  obstacles. Keep the central two-metre aisle and all nine approaches clear.
-- `gallery-materials.js` batches the static interior by finish. The plaster,
-  timber and parquet maps are generated in memory and released with the
-  owning materials. Keep geometry below 160,000 triangles and at most 40
-  static draws. The art planes, UI, lighting and shadow passes are separate.
+| View | Design study | Production preview |
+| --- | --- | --- |
+| Entrance | [PNG](../art/little-universe/glasshouse-study/01-entrance.png) | [Front and right aisle](glasshouse/01-entrance.webp) |
+| Opposite corner | [PNG](../art/little-universe/glasshouse-study/02-rear.png) | [Rear and left aisle](glasshouse/02-rear.webp) |
+| Elevated | [PNG](../art/little-universe/glasshouse-study/03-plan.png) | [Roof lifted](glasshouse/03-plan.webp) |
+| Walkthrough | [PNG](../art/little-universe/glasshouse-study/04-interior.png) | [Inside the right aisle](glasshouse/04-interior.webp) |
+
+- `gallery-plan.js` defines the glazing, entrance, central display, twelve
+  outward-facing mounts and collision in metres. The 10 × 18 m hall has a
+  7.15 m ridge. The 2.44 × 12 m display island leaves 3 m at both ends and
+  3.78 m on each side before trim and furniture. Its frame lips and furniture
+  footprints participate in the same movement substeps as the other rooms.
+- `GalleryBuilding.jsx` retains one mounted `GalleryWall` and one detailed
+  pavilion across entry and exit. The parent carries the planet tilt, surface
+  frame, floor offset and uniform scale outdoors. Indoors the same objects
+  use the identity transform. The room controller owns the camera and exit
+  hit surface. Only interior pictures accept selection. The island occludes
+  clicks on the far doorway. Each work owns one thumbnail and one caption
+  via `WallPoster`. The viewer opens the original with the same public ID.
+- `gallery-pavilion.js` builds a simplified overview and a smaller Villa sky
+  version without importing the collection. The overview uses the same plan
+  and artwork transforms. The birthday island defers thumbnails until the
+  gallery comes around the planet or is focused. The Villa sky never fetches
+  them. The focused garden replaces generic visit flowers.
+- `gallery-interior.js` and `gallery-vault.js` build the continuous panelled
+  island, mitred frames, brass picture lights, iron arches, glazed walls and
+  roof. The panes are double-sided with grazing highlights and no depth or
+  shadow writes. The 65 mm picture and 40 mm caption offsets in `WallPoster`
+  sit just in front of the mat and plate. Square and landscape art fit intact.
+- `gallery-furniture.js` and `gallery-garden.js` provide window benches, the
+  ceramic pig and swan, planted corners, flower banks and curved steps.
+  `gallery-materials.js` batches by finish and disposes its procedural maps.
+  Parquet highlights follow the mirrored lamp positions in local space.
+  The combined hall, canopy and garden must remain under 160,000 triangles
+  and at most 40 static draws, excluding doors, live pictures, sky and UI.
+- `GalleryLighting.jsx` scales light ranges and falloff between coordinate
+  systems. The 1024-square shadow is cached per scale and invalidated when
+  the canopy changes visibility. `GallerySky.jsx` follows the camera with a
+  direction-based sky so the same stars appear through the glass.
 
 ## Verification
 
 Run the gallery, room and universe gateway tests, then the full suite and
 production build. In the production preview, check the exterior from both
-sides, enter via the moving door, walk the aisle and look back at the door,
-sculptures and bench. Check frames and labels at grazing angles, click a wall
+sides. Drag horizontally around the building, then down to see the roof lift.
+Lower the view to restore it. Record the thumbnail requests, enter through the
+door and check the five pictures in order, both ends and the return aisle.
+Entry should reuse every mounted thumbnail. Walk past both benches and turn
+back to the sculptures and entrance. Check frames and labels at grazing angles, click a wall
 painting, page through the original images and press Escape. The first Escape
 closes the viewer and restores room input. Check the collection button and
 viewer again in portrait. Wheel zoom is limited to 38–78 degrees and never
@@ -77,8 +97,9 @@ exits the room. Use the doorway, Step outside or Escape to leave.
 
 ## Weekly exhibition
 
-The walls show up to nine distinct randomly selected works, with three frames on
-each of the rear, left and right walls. The complete collection remains available
+The island shows up to twelve distinct randomly selected works in one circuit.
+The sequence starts at the entrance end, follows five frames along the right
+side, turns at the rear picture, then returns along the five left frames. The complete collection remains available
 in the existing full-image browser. There is no wall paging control.
 
 `galleryWeekKey` uses the Monday calendar date in America/Toronto, including DST
@@ -98,14 +119,9 @@ start and Toronto timezone. Reduced motion adds no new animation.
 
 `gallery-weekly.test.mjs` covers uniqueness, deterministic order, changed weeks,
 short/empty collections, Toronto midnight in summer/winter, year boundaries,
-open-tab updates, wake checks and cleanup. Geometry tests cover all nine artwork
-approach paths and image aspect ratios.
-
-Weekly-exhibition verification: the full test suite and the production build
-passed. The production preview showed the nine-work weekly notice and no wall
-paging controls. Clicking selected work 018 opened its loaded 1536 x 1024 original
-in the complete 35-work viewer; Escape returned to the same exhibition. No browser
-errors were captured. The 2026-10-26 and 2026-11-02 seeds yielded distinct selections.
+open-tab updates, wake checks and cleanup. Geometry tests trace nine sightlines per
+painting from the two exterior views and check all twelve interior approaches,
+frame clearances, image aspect ratios, walk bounds and resource disposal.
 
 ## Floating artwork viewer
 
@@ -120,7 +136,7 @@ Visible text is limited to the truthful timestamp label and Toronto-local timest
 Titles, work numbers, counters and the promotional tagline are omitted. Icon controls
 and thumbnail buttons retain accessible names. Existing native-dialog focus handling,
 Escape isolation, keyboard arrows, full-collection selection and room pause remain.
-The weekly nine-work wall exhibition is independent of this presentation change.
+The weekly twelve-work wall exhibition is independent of this presentation change.
 
 Viewer validation: the full test suite and the production build passed. Desktop
 1440 x 900 and narrow 390 x 844 previews showed landscape and square originals,

@@ -323,18 +323,20 @@
   .lu-finale { justify-content: flex-start; overflow-y: auto; }
 }
 
-/* The gallery keeps its controls as light as its daylight interior. */
-.is-gallery.is-inside.lu-focus-ui { color: #655b4c; }
+/* Keep the centre and both viewing aisles clear in the glasshouse. */
 .is-gallery.is-inside.lu-focus-ui::before { background: none; }
-.is-gallery.is-inside .lu-focus-back,
 .is-gallery.is-inside .lu-focus-caption,
 .is-gallery.is-inside .lu-room-pad button,
-.is-gallery.is-inside .lu-room-navigation p { color: #655b4c; background: #fffaf0e8; border-color: #b8a58b88; text-shadow: none; }
-.is-gallery.is-inside .lu-pill,
-.is-gallery.is-inside .lu-focus-caption nav button { color: #655b4c; background: #f6eddfdf; border-color: #b8a58b88; }
-.is-gallery.is-inside .lu-focus-caption nav button[aria-pressed=true] { color: #465b48; background: #dfe7d8; border-color: #899b7d; }
-.is-gallery.is-inside .lu-eyebrow,
-.is-gallery.is-inside .lu-record-controls small { color: #7b705d; }
-.is-gallery.is-inside button:focus-visible { outline: 2px solid #718965; outline-offset: 3px; }
-
-.is-gallery.is-inside .lu-record-controls .lu-gallery-weekly { display: block; line-height: 1.65; }
+.is-gallery.is-inside .lu-room-navigation p { color: #fff4da; background: #162e32d9; border-color: #dbc79e55; text-shadow: none; }
+.is-gallery.is-inside .lu-focus-caption { padding: .7rem .9rem; }
+.is-gallery.is-inside .lu-focus-caption h2, .is-gallery.is-inside .lu-focus-caption .lu-eyebrow { display: none; }
+.is-gallery.is-inside .lu-focus-caption nav { margin-top: .5rem; gap: .28rem; }
+.is-gallery.is-inside .lu-focus-caption nav button { width: 2.2rem; height: 2.2rem; }
+.is-gallery.is-inside .lu-focus-caption nav button[aria-pressed=true] { background: #ebc983; color: #253938; }
+.is-gallery.is-inside .lu-record-controls { margin: 0; }
+.is-gallery.is-inside .lu-record-controls .lu-gallery-weekly { display: block; line-height: 1.55; color: #f5e8ce; }
+.is-gallery.is-inside .lu-room-navigation p { max-width: none; width: max-content; }
+@media (max-width: 700px) {
+  .is-gallery.is-inside .lu-room-navigation p { display: none; }
+  .is-gallery.is-inside .lu-focus-caption { width: min(10rem, 46vw); }
+}

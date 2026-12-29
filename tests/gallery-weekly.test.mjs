@@ -12,14 +12,14 @@ test('weekly exhibition follows Toronto Monday midnight across DST and year boun
   assert.equal(galleryWeekKey('2027-01-04T05:00:00Z'), '2027-01-04');
 });
 
-test('nine unique works repeat within a week regardless of input order, without mutating the collection', () => {
+test('twelve unique works repeat within a week regardless of input order, without mutating the collection', () => {
   const before = [...galleryWorks];
   const monday = galleryWeekKey('2026-10-26T04:00:00Z');
   const sunday = galleryWeekKey('2026-11-02T04:59:59Z');
   const selected = weeklyGalleryWorks(galleryWorks, monday);
-  assert.equal(selected.length, 9);
+  assert.equal(selected.length, 12);
   assert.equal(GALLERY_EXHIBITION_SIZE, GALLERY_SLOTS.length);
-  assert.equal(new Set(selected.map(work => work.id)).size, 9);
+  assert.equal(new Set(selected.map(work => work.id)).size, 12);
   assert.deepEqual(weeklyGalleryWorks([...galleryWorks].reverse(), sunday), selected);
   assert.deepEqual(galleryWorks, before);
   assert.ok(selected.every(work => galleryWorks.includes(work)));

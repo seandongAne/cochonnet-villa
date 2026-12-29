@@ -1,3 +1,4 @@
+import { GalleryBuilding } from './GalleryBuilding.jsx';
 import { PAVILION_SIGN } from './gallery-pavilion.js';
 import { measureStartup, markStartup } from '../startup-metrics.js';
 import BirthdaySky, { useBirthday } from '../components/BirthdaySky.jsx';
@@ -28,12 +29,6 @@ function LandmarkDoor({ id, opening, reducedMotion, onEnter, interactive }) {
   return <group position={door.position} onClick={event => { if (interactive && event.delta < 6) { event.stopPropagation(); onEnter(); } }}>
     <group ref={hinge}>
       <mesh position={[door.width / 2, door.height / 2, 0]}><boxGeometry args={[door.width, door.height, .025]} /><meshStandardMaterial color={door.color} roughness={.8} /></mesh>
-      {id === 'gallery' && <group position={[door.width / 2, 0, .013]}>
-        {[[.095, .111], [.287, .194]].map(([y, height]) => <group key={y} position={[0, y, 0]}>
-          <mesh><boxGeometry args={[.188, height, .006]} /><meshStandardMaterial color="#234740" /></mesh>
-          <mesh position={[0, 0, .004]}><boxGeometry args={[.171, height - .019, .005]} /><meshStandardMaterial color="#518379" /></mesh>
-        </group>)}
-      </group>}
       <mesh position={[door.width * .8, door.height / 2, .025]}><sphereGeometry args={[.012, 10, 8]} /><meshStandardMaterial color="#ddbc85" /></mesh>
     </group>
   </group>;
@@ -59,7 +54,7 @@ function Landmark({ place, visited, onVisit, reducedMotion, labels, selected, ca
   useFrame((_, delta) => {
     const target = visited ? 1 : 0.001;
     if (flowers.current) flowers.current.scale.setScalar(reducedMotion ? target : THREE.MathUtils.damp(flowers.current.scale.x, target, 2.8, Math.min(delta, 0.05)));
-    const glow = place.id === 'camping' ? 0 : selected ? (selected === place.id ? 0.55 : 0) : visited ? 2 : 0;
+    const glow = place.id === 'camping' || place.id === 'gallery' ? 0 : selected ? (selected === place.id ? 0.55 : 0) : visited ? 2 : 0;
     if (light.current) light.current.intensity = reducedMotion ? glow : THREE.MathUtils.damp(light.current.intensity, glow, 2, Math.max(0, delta));
   });
   return <group position={frame.position} quaternion={frame.quaternion} userData={{ location: place.id }}>
@@ -70,7 +65,7 @@ function Landmark({ place, visited, onVisit, reducedMotion, labels, selected, ca
       {place.id === 'gallery' && <CinemaSign title="LITTLE GALLERY" {...PAVILION_SIGN} background="#eee5d6" color="#5d705c" />}
       {place.id === 'music' && <CinemaSign title="THE ENCORE" size={[.86, .14]} position={[0, 1.2, .09]} />}
       {['museum', 'one-more-episode'].includes(place.id) && <CinemaSign title={place.name.toUpperCase()} size={[.72, .09]} position={CABIN_SIGN_POSITION} />}
-      <LandmarkDoor onEnter={onEnter} interactive={interactive && selected === place.id} id={place.id} opening={opening && selected === place.id} reducedMotion={reducedMotion} />
+      {place.id !== 'gallery' && <LandmarkDoor onEnter={onEnter} interactive={interactive && selected === place.id} id={place.id} opening={opening && selected === place.id} reducedMotion={reducedMotion} />}
       <mesh position={[0, place.id === 'camping' ? .067 : .06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[ringRadius, ringRadius + ringWidth, 48]} /><meshBasicMaterial color={visited ? '#ffe3a0' : '#efdfc6'} transparent opacity={hover || visited || candidate === place.id ? 0.9 : 0.3} side={THREE.DoubleSide} />
       </mesh>
@@ -182,27 +177,38 @@ function SceneLighting({ campNight, reducedMotion }) {
 export default function UniverseScene({ visited, onVisit, onWish, reducedMotion, finale, selected, resetKey, onReady, onFailure, roomPhase, onEnter, onExitRoom, roomInput, spinning, onSpin, onPoster, posterOpen, galleryWeek, gameConsole, gameId, onBrowse, candidate, onCandidate, onMoving, moving }) {
   const inside = roomPhase === 'inside' || roomPhase === 'closing';
   const birthday = useBirthday();
+  const gallery = selected === 'gallery';
+  const atGallery = gallery && !moving;
   return <>
     <ContextEvents onReady={onReady} onFailure={onFailure} />
-    {!inside && <SceneLighting campNight={selected === 'camping'} reducedMotion={reducedMotion} />}
-    {!(inside && selected === 'workshop') && <Starfield finale={finale} reducedMotion={reducedMotion} campNight={selected === 'camping'} />}
+    {!gallery && !inside && <SceneLighting campNight={selected === 'camping'} reducedMotion={reducedMotion} />}
+    {!gallery && !(inside && selected === 'workshop') && <Starfield finale={finale} reducedMotion={reducedMotion} campNight={selected === 'camping'} />}
     <BirthdaySky active={birthday} scene="planet" visible={!inside && !selected && !finale} />
     <group visible={!inside}>
     <WorldFocus selected={selected} reducedMotion={reducedMotion}><group rotation={[0, 0, PLANET_TILT]}>
-      <mesh receiveShadow><sphereGeometry args={[2.5, 80, 64]} /><meshStandardMaterial color="#a9c6ae" roughness={0.96} /></mesh>
-      <Miniature factory={createGarden} label="garden" />
-      {/* A small, inset-looking blue pond on the lower left hemisphere. */}
-      <group {...surfaceFrame([-0.62, -0.04, 0.78], 2.475)}>
-        <mesh scale={[0.43, 0.075, 0.7]}><sphereGeometry args={[1, 32, 24]} /><meshStandardMaterial color="#91bfc0" roughness={0.3} metalness={0.12} /></mesh>
-        <mesh position={[0.03, 0.077, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.7, 1, 1]}><ringGeometry args={[0.23, 0.236, 40]} /><meshBasicMaterial color="#deeee0" transparent opacity={0.5} /></mesh>
+      <mesh receiveShadow><sphereGeometry args={[2.5, 80, 64]} /><meshStandardMaterial key={gallery ? 'meadow' : 'globe'} color={gallery ? '#788e50' : '#a9c6ae'} roughness={0.96} /></mesh>
+      <group visible={!atGallery}>
+        <Miniature factory={createGarden} label="garden" />
+        {/* A small, inset-looking blue pond on the lower left hemisphere. */}
+        <group {...surfaceFrame([-0.62, -0.04, 0.78], 2.475)}>
+          <mesh scale={[0.43, 0.075, 0.7]}><sphereGeometry args={[1, 32, 24]} /><meshStandardMaterial color="#91bfc0" roughness={0.3} metalness={0.12} /></mesh>
+          <mesh position={[0.03, 0.077, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.7, 1, 1]}><ringGeometry args={[0.23, 0.236, 40]} /><meshBasicMaterial color="#deeee0" transparent opacity={0.5} /></mesh>
+        </group>
+        {landmarks.map((place) => !(gallery && place.id === 'gallery') && <Landmark key={place.id} place={place} visited={finale || visited.includes(place.id)} onVisit={onVisit} reducedMotion={reducedMotion} labels={!finale && !moving && !inside && !gallery} selected={selected} candidate={candidate} moving={moving || inside || gallery} opening={roomPhase === 'opening'} onEnter={onEnter} />)}
       </group>
-      {landmarks.map((place) => <Landmark key={place.id} place={place} visited={finale || visited.includes(place.id)} onVisit={onVisit} reducedMotion={reducedMotion} labels={!finale && !moving && !inside} selected={selected} candidate={candidate} moving={moving || inside} opening={roomPhase === 'opening'} onEnter={onEnter} />)}
     </group></WorldFocus>
     <mesh rotation={[1.2, 0.18, -0.4]} visible={!selected}><torusGeometry args={[3.65, 0.009, 6, 160]} /><meshBasicMaterial color="#d5b991" transparent opacity={0.22} /></mesh>
     <mesh position={[-3.8, 1.6, -1.4]} visible={!selected}><sphereGeometry args={[0.19, 24, 16]} /><meshStandardMaterial color="#e8cabc" roughness={1} /></mesh>
     <BirthdayStar onWish={onWish} reducedMotion={reducedMotion} visible={!finale && !selected} />
     </group>
+    {(!inside || gallery) && <GalleryBuilding place={landmarks.find(place => place.id === 'gallery')}
+      focused={gallery} inside={inside} week={galleryWeek} reducedMotion={reducedMotion}
+      opening={roomPhase === 'opening'} onPoster={onPoster}
+      onEnter={!inside && !moving && roomPhase === 'outside' ? event => {
+        event.stopPropagation();
+        if (event.delta < 6) onEnter();
+      } : undefined} />}
     <PlanetCamera selected={selected} finale={finale} reducedMotion={reducedMotion} resetKey={resetKey} birthday={birthday} inside={inside} blocked={posterOpen || roomPhase === 'opening'} onMoving={onMoving} onBrowse={onBrowse} onCandidate={onCandidate} />
-    {inside && <RoomInterior key={selected} id={selected} reducedMotion={reducedMotion} input={roomInput} spinning={spinning} onSpin={onSpin} onExit={onExitRoom} onPoster={onPoster} paused={posterOpen || roomPhase === 'closing'} galleryWeek={galleryWeek} gameConsole={gameConsole} gameId={gameId} />}
+    {inside && <RoomInterior key={selected} id={selected} reducedMotion={reducedMotion} input={roomInput} spinning={spinning} onSpin={onSpin} onExit={onExitRoom} onPoster={onPoster} paused={posterOpen || roomPhase === 'closing'} gameConsole={gameConsole} gameId={gameId} />}
   </>;
 }

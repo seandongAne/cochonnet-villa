@@ -69,7 +69,14 @@ Closing transitions fade through the saved exterior pose; reduced motion skips
 these animations. Collection dialogs suspend room zoom and movement; their first
 Escape closes only the viewer.
 
-Camping is the exception to free globe dragging: its focus stays selected while
+The [Little Gallery](GALLERY.md) keeps focus for a full horizontal orbit.
+Dragging down raises the view, with a roof cutaway above 1.08 radians and
+restoration below 1.02. Pinch or scroll moves between 1.38 and 8.2 units
+from the display. Pulling out to the limit releases focus. The exterior
+lens adjusts to the viewport without changing the artwork sightlines.
+Both sides of the door share the same artwork meshes and weekly clock.
+
+Camping also has a local orbit. Its focus stays selected while
 dragging, preserving night lighting, fire, embers and conversation. Its invisible
 camera bounds allow yaw within +/-0.6 radians of the authored frontal view,
 elevation 0.16–0.75 radians above the local ground, and a closest distance of 1.9.
@@ -117,7 +124,7 @@ ring remains a separate batch. The sky-only shader preserves the previous haze,
 indirect-light attenuation and per-colour emissive fill.
 
 With the gallery and Player Two retained from the latest main, the sky has
-4 mesh batches / 28,364 triangles / 2,943,536 geometry bytes. The earlier
+4 mesh batches / 29,036 triangles / 3,016,112 geometry bytes. The earlier
 six-destination baseline was 66 / 108,532 / 7,746,368. It does not fetch birthday models, posters or
 audio. Tests cap it at 4 meshes / 30,000 triangles / 3 MiB and compare the distant
 and full-detail bounds for all eight destinations and the garden. The gallery

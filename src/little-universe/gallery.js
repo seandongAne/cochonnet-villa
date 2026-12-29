@@ -1,8 +1,10 @@
 // Public art collection: independent copies and timestamps only.
 import collection from '../../content/gallery.json' with { type: 'json' };
-export { createGalleryRoom, GALLERY_FRAME_SIZE, GALLERY_SLOTS, GALLERY_OBSTACLES } from './gallery-interior.js';
+import { GALLERY_SLOTS } from './gallery-plan.js';
+export { GALLERY_SLOTS };
+export { createGalleryRoom, GALLERY_FRAME_SIZE, GALLERY_OBSTACLES } from './gallery-interior.js';
 export const galleryWorks = [...collection.works].sort((a,b) => b.timestamp.localeCompare(a.timestamp) || b.number - a.number);
-export const GALLERY_EXHIBITION_SIZE = 9;
+export const GALLERY_EXHIBITION_SIZE = GALLERY_SLOTS.length;
 export const GALLERY_TIME_ZONE = 'America/Toronto';
 const weeklyCalendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: GALLERY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',

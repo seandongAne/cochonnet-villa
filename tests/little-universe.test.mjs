@@ -40,6 +40,9 @@ test('focus poses frame each miniature from its front, outside the planet on wid
     const heightAboveTarget = pose.position.clone().sub(pose.target).dot(pose.up);
     if (place.id === 'camping') {
       assert.ok(heightAboveTarget > 0.9 && heightAboveTarget < 1.3, 'campers stay visible from a lower, face-level approach');
+    } else if (place.id === 'gallery') {
+      const elevation = Math.asin(heightAboveTarget / pose.position.distanceTo(pose.target));
+      assert.ok(elevation > .1 && elevation < .12, 'look through the panes below the fanlights');
     } else assert.ok(heightAboveTarget > 1.5);
     assert.ok(pose.target.length() > 2.5);
     assert.ok(pose.position.clone().sub(pose.target).cross(pose.up).length() > 2);

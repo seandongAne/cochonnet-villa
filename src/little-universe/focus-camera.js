@@ -5,6 +5,12 @@ import { surfaceFrame } from './planet.js';
 export const PLANET_TILT = -0.08;
 const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), PLANET_TILT);
 
+// Vary the lens, not the viewing distance, to preserve the alignment of
+// the glass mullions with the picture gaps on rotation and portrait screens.
+export function galleryExteriorFov(aspect) {
+  return Math.max(22, Math.min(86, Math.atan(.315 / aspect) * 360 / Math.PI));
+}
+
 export function focusPose(place, aspect = 1) {
   const frame = surfaceFrame(place.direction);
   const orientation = tilt.clone().multiply(frame.quaternion);
@@ -12,6 +18,16 @@ export function focusPose(place, aspect = 1) {
   const front = new Vector3(0, 0, 1).applyQuaternion(orientation);
   const right = new Vector3(1, 0, 0).applyQuaternion(orientation);
   const target = frame.position.applyQuaternion(tilt).addScaledVector(up, 0.4);
+  if (place.id === 'gallery') {
+    // A low diagonal shows the paintings through the arches and the gabled entrance.
+    const range = 3.95, azimuth = .767;
+    target.addScaledVector(up, -.065);
+    return {
+      position: target.clone().addScaledVector(front, range * Math.cos(azimuth))
+        .addScaledVector(right, range * Math.sin(azimuth)).addScaledVector(up, range * .108),
+      target, up,
+    };
+  }
   const distance = aspect < 0.8 ? (place.id === 'camping' ? 4.6 : 3.9) : 3.1;
   return {
     // Lower the campsite approach to show the characters' faces. The rose

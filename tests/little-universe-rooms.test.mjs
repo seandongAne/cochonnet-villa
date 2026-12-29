@@ -14,8 +14,8 @@ test('enterable rooms contain their requested exhibits within an enclosed, finit
       assert.ok(bounds.max.y > 8.5 && bounds.max.y < 8.9);
     } else if (id === 'gallery') {
       assert.ok(bounds.min.x >= -5.2 && bounds.max.x <= 5.2);
-      assert.ok(bounds.min.z >= -6.2 && bounds.max.z <= 6.2);
-      assert.ok(bounds.max.y > 6.5 && bounds.max.y < 6.8);
+      assert.ok(bounds.min.z >= -9.4 && bounds.max.z <= 9.7);
+      assert.ok(bounds.max.y > 8 && bounds.max.y < 8.2);
     } else {
       assert.ok(bounds.min.x >= -3.1 && bounds.max.x <= 3.1);
       assert.ok(bounds.min.z >= -2.6 && bounds.max.z <= 2.6);

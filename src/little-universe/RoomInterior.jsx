@@ -1,9 +1,7 @@
-import { GalleryLighting } from './GalleryLighting.jsx';
-import { GALLERY_SPAWN, GALLERY_SPEED } from './gallery-interior.js';
+import { GALLERY_SPAWN, GALLERY_SPEED, GALLERY_LOOK } from './gallery-plan.js';
 import HangarAtelier from './HangarAtelier.jsx';
 import { HANGAR_LOOK, HANGAR_SPAWN, HANGAR_SPEED } from './hangar-atelier.js';
 import { GameRoomScreen } from './GameRoom.jsx';
-import { GalleryWall } from './Gallery.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -17,21 +15,21 @@ import { SeriesWall } from './OneMoreEpisode.jsx';
 import { CinemaSign } from './MovieNight.jsx';
 import { advanceRoomZoom, createRoomZoom, createRoomPointer, moveRoomPointer, wheelPixels } from './planet-navigation.js';
 
-export default function RoomInterior({ id, reducedMotion, input, spinning, onSpin, onExit, onPoster, paused, galleryWeek, gameConsole, gameId }) {
+export default function RoomInterior({ id, reducedMotion, input, spinning, onSpin, onExit, onPoster, paused, gameConsole, gameId }) {
   const { camera, gl, size } = useThree();
-  const room = useMemo(() => createRoom(id), [id]);
+  const room = useMemo(() => id === 'gallery' ? null : createRoom(id), [id]);
   const keys = useRef(new Set());
   const look = useRef({ yaw: 0, pitch: -.06 });
   const zoom = useRef(createRoomZoom(roomBaseFov(id, size.width / Math.max(1, size.height))));
   const framing = useRef(null);
   const exit = ROOM_EXITS[id];
-  const record = useMemo(() => room.getObjectByName('spinning-record'), [room]);
+  const record = useMemo(() => room?.getObjectByName('spinning-record'), [room]);
   useEffect(() => { keys.current.clear(); input.current = null; }, [paused, input]);
-  useEffect(() => () => disposeMiniature(room), [room]);
+  useEffect(() => () => { if (room) disposeMiniature(room); }, [room]);
   useLayoutEffect(() => {
     const saved = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), up: camera.up.clone(), fov: camera.fov, near: camera.near };
     camera.position.set(...(id === 'museum' ? [0, 1.7, 2.1] : id === 'workshop' ? HANGAR_SPAWN : id === 'gallery' ? GALLERY_SPAWN : ROOM_SPAWN)); camera.up.set(0, 1, 0); camera.near = ROOM_CAMERA_NEAR; camera.updateProjectionMatrix();
-    look.current = id === 'workshop' ? { ...HANGAR_LOOK } : { yaw: 0, pitch: id === 'museum' ? -.17 : id === 'gallery' ? .12 : -.06 };
+    look.current = id === 'workshop' ? { ...HANGAR_LOOK } : id === 'gallery' ? { ...GALLERY_LOOK } : { yaw: 0, pitch: id === 'museum' ? -.17 : -.06 };
     return () => {
       framing.current = null;
       camera.position.copy(saved.position); camera.quaternion.copy(saved.quaternion); camera.up.copy(saved.up);
@@ -112,7 +110,7 @@ export default function RoomInterior({ id, reducedMotion, input, spinning, onSpi
     if (record && spinning && !reducedMotion) record.rotation.y -= dt * 1.4;
   });
   return <group>
-    {id === 'gallery' ? <GalleryLighting /> : id === 'museum' ? <>
+    {id === 'gallery' ? null : id === 'museum' ? <>
       <ambientLight intensity={.32} color="#d7e1ef" />
       <hemisphereLight args={['#dce5ef', '#13171d', .65]} />
       <pointLight position={[-1.3, 2.65, -1.45]} intensity={12} distance={5} decay={2} color="#ffecd1" />
@@ -129,9 +127,8 @@ export default function RoomInterior({ id, reducedMotion, input, spinning, onSpi
       <pointLight position={[0, 2.43, 0]} intensity={id === 'movie-night' ? 14 : 24} distance={10} decay={2} color="#ffe2b6" />
       <pointLight position={[-2.5, 2, -.8]} intensity={9} distance={7} color="#cbd8e8" />
     </>}
-    <primitive object={room} dispose={null} />
+    {room && <primitive object={room} dispose={null} />}
     {id === 'game-room' && <GameRoomScreen activeConsole={gameConsole} activeGame={gameId} onSelect={onPoster} />}
-    {id === 'gallery' && <GalleryWall week={galleryWeek} onSelect={onPoster} />}
     {id !== 'workshop' && <RoomCollection room={id} onSelect={onPoster} />}
     {id === 'movie-night' && <CinemaPosters onSelect={onPoster} reducedMotion={reducedMotion} paused={paused} />}
     {id === 'music' && <MusicalPosters onSelect={onPoster} />}

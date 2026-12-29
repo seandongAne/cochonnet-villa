@@ -9,10 +9,11 @@ export const PLANET_OVERVIEW_DISTANCE = 8.5;
 export const DRAG_THRESHOLD = 6;
 export const CAMP_VIEW_BOUNDS = Object.freeze({ yaw: .6, minElevation: .16, maxElevation: .75, minDistance: 1.9, exitDistance: 6.5 });
 
-// A campsite is a close-up vignette, not another globe orbit. Keep its own
-// ground normal and frontal viewing sector so the fire and seated faces stay
-// visible. The reference is the authored camping focus pose.
-export function campingViewCoordinates(pose, reference) {
+export const GALLERY_VIEW_BOUNDS = Object.freeze({ minElevation: -.018, maxElevation: 1.52, minDistance: 1.38, exitDistance: 8.2 });
+
+// Use each landmark's own ground normal. The campsite keeps its frontal
+// sector so the faces stay visible. The gallery allows unrestricted yaw.
+export function landmarkViewCoordinates(pose, reference) {
   const up = reference.up.clone().normalize();
   const front = reference.position.clone().sub(reference.target).projectOnPlane(up).normalize();
   const right = up.clone().cross(front).normalize();
@@ -21,16 +22,26 @@ export function campingViewCoordinates(pose, reference) {
   return { up, front, right, distance, yaw: Math.atan2(offset.dot(right), offset.dot(front)), elevation: Math.asin(Math.max(-1, Math.min(1, offset.dot(up) / distance))) };
 }
 
-export function moveCampingPose(pose, reference, { dx = 0, dy = 0, height = 720, zoom = 0 } = {}) {
-  const view = campingViewCoordinates(pose, reference);
+export const campingViewCoordinates = landmarkViewCoordinates;
+
+function orbitLandmark(pose, reference, bounds, { dx = 0, dy = 0, height = 720, zoom = 0 } = {}) {
+  const view = landmarkViewCoordinates(pose, reference);
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const scale = 1.8 / Math.max(240, height);
-  const yaw = clamp(view.yaw - dx * scale, -CAMP_VIEW_BOUNDS.yaw, CAMP_VIEW_BOUNDS.yaw);
-  const elevation = clamp(view.elevation + dy * scale, CAMP_VIEW_BOUNDS.minElevation, CAMP_VIEW_BOUNDS.maxElevation);
-  const distance = clamp(view.distance * Math.exp(zoom * .0012), CAMP_VIEW_BOUNDS.minDistance, CAMP_VIEW_BOUNDS.exitDistance);
+  const scale = (bounds.yaw ? 1.8 : Math.PI) / Math.max(240, height);
+  const yaw = bounds.yaw ? clamp(view.yaw - dx * scale, -bounds.yaw, bounds.yaw) : view.yaw - dx * scale;
+  const elevation = clamp(view.elevation + dy * scale, bounds.minElevation, bounds.maxElevation);
+  const distance = clamp(view.distance * Math.exp(zoom * .0012), bounds.minDistance, bounds.exitDistance);
   const offset = view.front.multiplyScalar(Math.cos(yaw) * Math.cos(elevation))
     .addScaledVector(view.right, Math.sin(yaw) * Math.cos(elevation)).addScaledVector(view.up, Math.sin(elevation));
   return { position: reference.target.clone().addScaledVector(offset, distance), target: reference.target.clone(), up: view.up };
+}
+
+export function moveCampingPose(pose, reference, delta) {
+  return orbitLandmark(pose, reference, CAMP_VIEW_BOUNDS, delta);
+}
+
+export function moveGalleryPose(pose, reference, delta) {
+  return orbitLandmark(pose, reference, GALLERY_VIEW_BOUNDS, delta);
 }
 
 export function rotatePlanetPose(pose, dx, dy, height) {

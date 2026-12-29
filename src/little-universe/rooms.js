@@ -1,3 +1,4 @@
+import { HALL, ENTRY } from './gallery-plan.js';
 import { PAVILION_DOOR } from './gallery-pavilion.js';
 import { createGalleryRoom, GALLERY_OBSTACLES, GALLERY_BOUNDS } from './gallery-interior.js';
 import { createGameRoom, GAME_OBSTACLES } from './game-room.js';
@@ -17,7 +18,7 @@ export const ROOM_IDS = ['gallery', 'music', 'workshop', 'museum', 'movie-night'
 // Click surfaces sit just inside the existing physical doorway, facing inward.
 export const ROOM_EXITS = Object.fromEntries(ROOM_IDS.map(id => [id, id === 'workshop'
   ? { position: [0, 1.65, 11.9], size: [3, 3.3] }
-  : id === 'gallery' ? { position: [0, 1.55, 5.85], size: [1.9, 3.1] }
+  : id === 'gallery' ? { position: [0, ENTRY.height / 2, HALL.halfLength - .13], size: [ENTRY.halfWidth * 2, ENTRY.height] }
   : { position: [0, 1.15, 2.4], size: [1.1, 2.3] }]));
 export const ROOM_SPAWN = [0, 1.55, 1.45];
 export const ROOM_BOUNDS = { minX: -2.67, maxX: 2.67, minZ: -2.17, maxZ: 2.17 };
