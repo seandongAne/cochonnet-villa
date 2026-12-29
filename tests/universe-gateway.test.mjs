@@ -113,7 +113,7 @@ test('sky uses all eight authored landmarks with bounded finite geometry and no 
 });
 
 test('distant tessellation keeps every landmark and garden envelope without changing full-detail defaults', () => {
-  const fullTriangleCounts = { garden: 23472, camping: 1328, music: 25300, workshop: 16376, museum: 13968, 'movie-night': 14984, 'one-more-episode': 6048, gallery: 5500, 'game-room': 2460 };
+  const fullTriangleCounts = { garden: 23472, camping: 1328, music: 25300, workshop: 16376, museum: 13968, 'movie-night': 14984, 'one-more-episode': 6048, gallery: 4652, 'game-room': 2460 };
   function triangles(root) {
     let total = 0;
     root.traverse(mesh => { if (mesh.isMesh) total += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3; });

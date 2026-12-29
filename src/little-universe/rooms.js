@@ -1,3 +1,4 @@
+import { PAVILION_DOOR } from './gallery-pavilion.js';
 import { createGalleryRoom, GALLERY_OBSTACLES, GALLERY_BOUNDS } from './gallery-interior.js';
 import { createGameRoom, GAME_OBSTACLES } from './game-room.js';
 // Room layout, collision and geometry stay usable in Node without browser APIs.
@@ -39,7 +40,7 @@ export const ROOM_OBSTACLES = {
 };
 export const EXTERIOR_DOORS = {
   'game-room': { position: [-.11, .025, .345], width: .22, height: .41, color: '#657b78' },
-  gallery: { position: [-.12, .04, .465], width: .24, height: .46, color: '#a6b9ac' },
+  gallery: PAVILION_DOOR,
   music: { position: [-.085, .025, .268], width: .17, height: .32, color: '#8d3043' },
   workshop: { position: [-.075, .025, .268], width: .15, height: .33, color: '#82798f' },
   'movie-night': { position: [-.12, .07, .31], width: .24, height: .4, color: '#419f98' },

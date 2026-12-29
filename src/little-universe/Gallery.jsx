@@ -1,3 +1,4 @@
+import { GALLERY_FRAME } from './gallery-interior.js';
 import { GallerySpace } from './GallerySpace.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { WallPoster } from './MovieNight.jsx';
@@ -13,14 +14,14 @@ export function GalleryWall({ week, onSelect }) {
 
 function GalleryArtwork({ work, slot, onSelect }) {
   const [hovered, setHovered] = useState(false);
-  const [w, h] = slot.size;
+  const [w, h] = slot.size.map(value => value + 2 * (GALLERY_FRAME.border - .011));
   return <group onPointerOver={event => { event.stopPropagation(); setHovered(true); }} onPointerOut={() => setHovered(false)}>
-    <WallPoster movie={work} slot={slot} bounds={slot.size} labelOffset={-h / 2 - .25}
-      labelSize={[1.35, .16]} labelBackground="#f7f2e9" labelColor="#766b59" onSelect={onSelect} />
+    <WallPoster movie={work} slot={slot} bounds={slot.size} labelOffset={slot.labelOffset}
+      labelSize={GALLERY_FRAME.label} labelBackground="#f6efdc" labelColor="#47372b" onSelect={onSelect} />
     <group position={slot.position} rotation={[0, slot.rotation, 0]} visible={hovered}>
-      {[[0, (h + .22) / 2, w + .24, .018], [0, -(h + .22) / 2, w + .24, .018],
-        [-(w + .22) / 2, 0, .018, h + .24], [(w + .22) / 2, 0, .018, h + .24]].map(([x, y, width, height], i) =>
-        <mesh key={i} position={[x, y, .052]} raycast={() => null}><planeGeometry args={[width, height]} /><meshBasicMaterial color="#ddbd75" transparent opacity={.85} toneMapped={false} /></mesh>)}
+      {[[0, h / 2, w + .018, .018], [0, -h / 2, w + .018, .018],
+        [-w / 2, 0, .018, h + .018], [w / 2, 0, .018, h + .018]].map(([x, y, width, height], i) =>
+        <mesh key={i} position={[x, y, GALLERY_FRAME.lip + .002]} raycast={() => null}><planeGeometry args={[width, height]} /><meshBasicMaterial color="#ffda86" transparent opacity={.9} toneMapped={false} /></mesh>)}
     </group>
   </group>;
 }

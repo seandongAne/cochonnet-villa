@@ -1,3 +1,4 @@
+import { PAVILION_SIGN } from './gallery-pavilion.js';
 import { measureStartup, markStartup } from '../startup-metrics.js';
 import BirthdaySky, { useBirthday } from '../components/BirthdaySky.jsx';
 import { CABIN_SIGN_POSITION } from './destination-buildings.js';
@@ -27,6 +28,12 @@ function LandmarkDoor({ id, opening, reducedMotion, onEnter, interactive }) {
   return <group position={door.position} onClick={event => { if (interactive && event.delta < 6) { event.stopPropagation(); onEnter(); } }}>
     <group ref={hinge}>
       <mesh position={[door.width / 2, door.height / 2, 0]}><boxGeometry args={[door.width, door.height, .025]} /><meshStandardMaterial color={door.color} roughness={.8} /></mesh>
+      {id === 'gallery' && <group position={[door.width / 2, 0, .013]}>
+        {[[.095, .111], [.287, .194]].map(([y, height]) => <group key={y} position={[0, y, 0]}>
+          <mesh><boxGeometry args={[.188, height, .006]} /><meshStandardMaterial color="#234740" /></mesh>
+          <mesh position={[0, 0, .004]}><boxGeometry args={[.171, height - .019, .005]} /><meshStandardMaterial color="#518379" /></mesh>
+        </group>)}
+      </group>}
       <mesh position={[door.width * .8, door.height / 2, .025]}><sphereGeometry args={[.012, 10, 8]} /><meshStandardMaterial color="#ddbc85" /></mesh>
     </group>
   </group>;
@@ -41,6 +48,8 @@ function Landmark({ place, visited, onVisit, reducedMotion, labels, selected, ca
   const [hover, setHover] = useState(false);
   const { gl } = useThree();
   const interactive = !moving && !opening;
+  const ringRadius = place.id === 'camping' ? .78 : place.id === 'gallery' ? .88 : .65;
+  const ringWidth = hover || candidate === place.id ? (place.id === 'camping' ? .04 : .06) : .01;
   useEffect(() => {
     if (!hover || !interactive) return;
     const previous = gl.domElement.style.cursor;
@@ -58,12 +67,12 @@ function Landmark({ place, visited, onVisit, reducedMotion, labels, selected, ca
       {place.id === 'camping' ? <CampingVignette active={selected === 'camping'} showCaptions={selected === 'camping' && !moving} reducedMotion={reducedMotion} dialogue={place.dialogue} /> : <Miniature factory={factory} label={place.id} />}
       {place.id === 'movie-night' && <><CinemaSign position={[-.07, .61, .5]} size={[1, .12]} background="#edd16c" color="#9e4936" /><CinemaSign title="CINEMA" vertical background="#42b5ac" color="#b65337" size={[.19, .55]} position={[-.19, 1.04, .315]} /></>}
       {place.id === 'game-room' && <CinemaSign title="PLAYER TWO" size={[.75, .09]} position={[0, .58, .49]} background="#e1cfad" color="#344850" />}
-      {place.id === 'gallery' && <CinemaSign title="LITTLE GALLERY" size={[.86, .09]} position={[0, .62, .46]} background="#eee5d6" color="#5d705c" />}
+      {place.id === 'gallery' && <CinemaSign title="LITTLE GALLERY" {...PAVILION_SIGN} background="#eee5d6" color="#5d705c" />}
       {place.id === 'music' && <CinemaSign title="THE ENCORE" size={[.86, .14]} position={[0, 1.2, .09]} />}
       {['museum', 'one-more-episode'].includes(place.id) && <CinemaSign title={place.name.toUpperCase()} size={[.72, .09]} position={CABIN_SIGN_POSITION} />}
       <LandmarkDoor onEnter={onEnter} interactive={interactive && selected === place.id} id={place.id} opening={opening && selected === place.id} reducedMotion={reducedMotion} />
       <mesh position={[0, place.id === 'camping' ? .067 : .06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={place.id === 'camping' ? [.78, hover || candidate === place.id ? .82 : .79, 48] : [0.65, hover || candidate === place.id ? 0.71 : 0.66, 48]} /><meshBasicMaterial color={visited ? '#ffe3a0' : '#efdfc6'} transparent opacity={hover || visited || candidate === place.id ? 0.9 : 0.3} side={THREE.DoubleSide} />
+        <ringGeometry args={[ringRadius, ringRadius + ringWidth, 48]} /><meshBasicMaterial color={visited ? '#ffe3a0' : '#efdfc6'} transparent opacity={hover || visited || candidate === place.id ? 0.9 : 0.3} side={THREE.DoubleSide} />
       </mesh>
     </group>
     <group ref={flowers} scale={0.001}>{visited && <Miniature factory={flowerFactory} label="flowers" />}</group>

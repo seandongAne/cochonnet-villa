@@ -1,6 +1,6 @@
 # The Little Gallery
 
-An independent public art collection inside `/little-universe/`, entered from the seventh destination, **The Little Gallery / 一幅一刻**. The exterior also offers the full-image browser without requiring WebGL room entry. No note password is requested.
+An independent public art collection inside `/little-universe/`, entered from the seventh destination, **The Little Gallery / 一幅一刻**. Once inside, select a frame or use the collection button to open the full-image browser. No note password is requested.
 
 ## Data boundary
 
@@ -34,60 +34,46 @@ Commit the gallery manifest and copied images together. Re-running sync without 
 
 All stored values are UTC ISO timestamps; the UI displays Toronto local time with the appropriate EST/EDT abbreviation. The collection is newest-first; stable artwork numbers do not change when browsing or adding works.
 
-## Rendering and checks
+## Architecture and rendering
 
-`gallery.js` supplies the node-pure collection helpers and procedural pavilion/interior. `Gallery.jsx` owns browser textures through the shared WallPoster component, uses nine weekly selected thumbnails for the walls, and opens one original at a time in a native dialog. Arrow keys/buttons, thumbnail selection, Escape, focus restoration and paused room input follow the existing collection viewer pattern. The dialog remains available from the exterior when WebGL is unavailable.
+The public collection and weekly selection are independent of the building.
+The geometry modules run in Node. React owns the moving door, interaction,
+lights, artwork textures and viewer.
 
-Behavior tests cover independent copies, deduplication, regeneration at the same path, source deletion, truthful timestamps, generation-to-gallery flow, editor stamp preservation, asset hashes/dimensions, and deterministic weekly selection. Existing room geometry/collision and planet camera tests cover the new destination. The seventh miniature increases the rooftop sky planet to 80 draws and 112,464 triangles; bounded budgets are now 85 draws / 115,000 triangles.
+- `gallery-pavilion.js` supplies the exterior and the door and sign anchors.
+  The full and distant versions share the gable, roof lantern, eight arched
+  windows and planted terrace. The distant version also appears on the Villa
+  sky planet. Keep both variants independent of birthday and gallery data.
+  The planters take the place of the generic visit flowers so the steps stay clear.
+- `gallery-interior.js` defines a 10 × 12 m room with a 6.6 m ridge. Finished
+  plaster surfaces sit at local Z = 0. The wall thickness goes outward and the
+  frame profile, picture light and caption project inward. All nine slots share
+  a 2.07 m centre line. The frames allow square and landscape works to fit
+  without stretching or cropping. Keep the mount and label backing immediately
+  behind the live planes at +65 mm and +40 mm in `WallPoster` coordinates.
+- `gallery-vault.js` builds the roof, timber ribs, fluted piers, arched windows,
+  rose windows and entrance. The unlit glazing receives no shadows and lets
+  daylight through. `GalleryLighting.jsx` uses one cached 1024-square sun
+  shadow, nine unshadowed picture lights and two entrance sconces. Preserve
+  the initial `shadow-needsUpdate` when caching the sun map.
+- `gallery-furniture.js` builds the bench, glazed pig and swan, plinths and
+  planters. The main room layout supplies their dimensions and the pedestrian
+  obstacles. Keep the central two-metre aisle and all nine approaches clear.
+- `gallery-materials.js` batches the static interior by finish. The plaster,
+  timber and parquet maps are generated in memory and released with the
+  owning materials. Keep geometry below 160,000 triangles and at most 40
+  static draws. The art planes, UI, lighting and shadow passes are separate.
 
-Local verification includes production build, desktop/mobile previews, wall switching, full-image browsing, timestamp rendering, and Escape/focus behavior. Publication remains a separate Git push/deployment step.
+## Verification
 
-## Daylight cottage interior (October 31 redesign)
-
-The exterior and collection data stay unchanged. `gallery-interior.js` owns the
-10 x 12 m interior, 6.6 m ridge, real arched window openings, glazed ridge,
-light oak rafters, two broad portal arches, thin frames, and restrained ceramic
-sculptures/bench/flower details. The two plinths and the bench sit in the entrance
-alcoves; the central two-metre-wide aisle and every painting approach stay clear.
-Nine exhibition positions share a 2.12 m hanging centerline with varied frame sizes.
-`fitPoster` fits all originals, including square works, without cropping.
-
-`GalleryLighting.jsx` mounts gallery-only hemisphere/ambient fill, one warm sun,
-and nine unshadowed art spotlights. The sun has one 1024-square static shadow map;
-`shadow.needsUpdate` must be true on first mount before caching it. Omitting that
-initial update can make standard-material geometry disappear in the browser.
-No external textures, models, lighting libraries, or dependencies were added.
-Static architecture/decor is batched into 40 meshes and 72,793 triangles.
-These geometry figures are not a measured FPS claim.
-
-The existing room controls select gallery-only spawn, speed and bounds. Furniture
-and portal-foot collision uses the existing bounded substeps. Other rooms keep
-their original bounds, speed, lighting and appearance. Hover adds a still gold rim
-without motion, while native-dialog paging, keyboard controls, focus restoration,
-viewer pause and timestamp semantics retain their existing owners.
-Gallery-specific CSS gives the interior controls a light ivory palette.
-
-Regression coverage in `gallery-interior.test.mjs` checks the full central walk,
-large-step collision, sliding, every artwork approach, image fit and geometry
-budgets. `little-universe-rooms.test.mjs` retains the original bounds checks for
-other rooms and adds the larger gallery envelope.
-
-Validation for this redesign: `npm test`, `npm run build` and `git diff --check`
-passed. Production preview was inspected at desktop
-and 390 x 844 widths: physical artwork click, all five wall groups, original-image
-next/arrow/last-item selection, Escape isolation, walking, drag-look, entrance
-sculptures and bench/rug alcove were checked. The narrow viewer had a 390 px
-scroll width at a 390 px viewport. No browser errors were captured; the existing
-Three.js Clock deprecation warning remains. Real-device touch performance and
-subjective visual acceptance are still user review items.
-
-
-Gallery wheel zoom is bounded to 38–78 degrees and never arms or triggers room
-exit, including repeated gestures after a pause. At either limit it simply stops;
-scrolling in the opposite direction resumes zoom immediately. Visitors leave via
-the existing Step outside control or Escape. All rooms now use the same explicit-exit policy. The gallery doorway click surface
-is aligned with its enlarged entrance at z = 5.85 m.
-
+Run the gallery, room and universe gateway tests, then the full suite and
+production build. In the production preview, check the exterior from both
+sides, enter via the moving door, walk the aisle and look back at the door,
+sculptures and bench. Check frames and labels at grazing angles, click a wall
+painting, page through the original images and press Escape. The first Escape
+closes the viewer and restores room input. Check the collection button and
+viewer again in portrait. Wheel zoom is limited to 38–78 degrees and never
+exits the room. Use the doorway, Step outside or Escape to leave.
 
 ## Weekly exhibition
 

@@ -81,9 +81,9 @@ export function createGarden(options = {}) {
 }
 
 export function createFlowers(landmarkId) {
-  // Camping already has authored grass and a visited ring. The generic reward
-  // blooms intersect its campers and firewood, including while scaling in.
-  if (landmarkId === 'camping') return new THREE.Group();
+  // Camping and the gallery have authored planting. Generic reward
+  // blooms intersect the campers or grow through the gallery steps.
+  if (landmarkId === 'camping' || landmarkId === 'gallery') return new THREE.Group();
   const s = studio();
   for (let i = 0; i < 12; i++) {
     const a = i * 2.39996; const r = 0.47 + (i % 3) * 0.09;

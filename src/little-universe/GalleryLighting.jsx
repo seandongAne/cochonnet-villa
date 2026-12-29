@@ -1,28 +1,27 @@
 import { useMemo } from 'react';
 import { Object3D } from 'three';
 import { GALLERY_SLOTS } from './gallery-interior.js';
-import { CinemaSign } from './MovieNight.jsx';
 
-// Only mounted in the gallery: one cached daylight shadow and nine unshadowed art lights.
+// The non-shadow-casting panes admit sunlight. Only the static shell writes
+// this shadow map, so browsing or changing the weekly display never invalidates it.
 export function GalleryLighting() {
   const targets = useMemo(() => GALLERY_SLOTS.map(slot => {
     const target = new Object3D(); target.position.set(...slot.position); return target;
   }), []);
-  const sunTarget = useMemo(() => { const target = new Object3D(); target.position.set(0, 0, -2.5); return target; }, []);
   return <>
-    <ambientLight intensity={.65} color="#fff6e9" />
-    <hemisphereLight args={['#f3f8ff', '#d8c1a0', 1.65]} />
-    <primitive object={sunTarget} />
-    <directionalLight position={[-3.7, 4.05, 4.4]} target={sunTarget} intensity={2.1} color="#fff0d6"
+    <ambientLight intensity={.28} color="#fff1e2" />
+    <hemisphereLight args={['#e1efff', '#f5cfa5', 1.48]} />
+    <directionalLight position={[2, 5, -3]} intensity={.69} color="#fff4e4" />
+    <directionalLight position={[-3.6, 10, 3.4]} intensity={3.05} color="#ffebc8"
       castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-8} shadow-camera-right={8}
       shadow-camera-top={8} shadow-camera-bottom={-8} shadow-camera-near={.1} shadow-camera-far={24}
-      shadow-normalBias={.035} shadow-bias={-.00015} shadow-autoUpdate={false} shadow-needsUpdate={true} />
+      shadow-normalBias={.017} shadow-bias={-.00012} shadow-radius={3} shadow-autoUpdate={false} shadow-needsUpdate={true} />
+    {[-1, 1].map(side => <pointLight key={side} position={[side * 1.55, 2.29, 5.69]}
+      color="#ffdaa0" intensity={3.4} distance={3.85} decay={1.55} />)}
     {GALLERY_SLOTS.map((slot, index) => <group key={index}>
       <primitive object={targets[index]} />
-      <spotLight position={[slot.position[0] + Math.sin(slot.rotation) * .85, 3.75, slot.position[2] + Math.cos(slot.rotation) * .85]}
-        target={targets[index]} intensity={7} angle={.8} penumbra={1} distance={5} decay={2} color="#fff4df" />
+      <spotLight position={slot.light} target={targets[index]} intensity={3.4} angle={1.15}
+        penumbra={1} distance={3.45} decay={1.4} color="#ffe6b2" />
     </group>)}
-    <CinemaSign title="THE LITTLE GALLERY" subtitle="A LITTLE LIGHT. A MOMENT HELD IN COLOR."
-      size={[3.25, .48]} position={[0, 4.5, -5.91]} background="#f7f2e9" color="#8b7c65" />
   </>;
 }
