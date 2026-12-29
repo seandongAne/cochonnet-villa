@@ -1,4 +1,4 @@
-// Public art collection: independent copies and timestamps only.
+// Public art collection: independent copies, timestamps and snapshot captions.
 import collection from '../../content/gallery.json' with { type: 'json' };
 import { GALLERY_SLOTS } from './gallery-plan.js';
 export { GALLERY_SLOTS };
@@ -59,4 +59,10 @@ export function formatGalleryTimestamp(work) {
   return text;
 }
 export function timestampLabel(work) { return ({ generated: '生成时间', archived: '归档时间', imported: '入藏时间' })[work.timestampKind]; }
+export function galleryPlaque(work) {
+  const kind = timestampLabel(work), time = formatGalleryTimestamp(work);
+  return work.caption
+    ? { title: work.caption, note: kind + ' · ' + time }
+    : { title: kind, note: time };
+}
 export { createGalleryMiniature } from './destination-buildings.js';

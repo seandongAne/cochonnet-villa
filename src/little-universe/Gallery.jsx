@@ -2,12 +2,11 @@ import { GALLERY_FRAME } from './gallery-plan.js';
 import { GallerySpace } from './GallerySpace.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { WallPoster } from './MovieNight.jsx';
-import { galleryWorks, weeklyGalleryWorks, GALLERY_SLOTS, artworkLabel, formatGalleryTimestamp, timestampLabel } from './gallery.js';
+import { galleryWorks, weeklyGalleryWorks, GALLERY_SLOTS, galleryPlaque, artworkLabel, formatGalleryTimestamp, timestampLabel } from './gallery.js';
 
 export function GalleryWall({ week, onSelect }) {
   const works = useMemo(() => weeklyGalleryWorks(galleryWorks, week).map(work => ({
-    id: work.id, title: artworkLabel(work), poster: work.thumbnail,
-    note: timestampLabel(work) + ' · ' + formatGalleryTimestamp(work),
+    id: work.id, poster: work.thumbnail, ...galleryPlaque(work),
   })), [week]);
   return <group>{works.map((work, index) => <GalleryArtwork key={work.id} work={work} slot={GALLERY_SLOTS[index]} onSelect={onSelect} />)}</group>;
 }

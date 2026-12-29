@@ -9,7 +9,7 @@ export const ENTRY = { halfWidth: 1.31, height: 3.32 };
 export const MODEL_SCALE = .098;
 export const FLOOR_LEVEL = .106;
 export const GALLERY_FRAME_SIZE = [1.86, 1.24];
-export const GALLERY_FRAME = { border: .13, label: [.84, .14], inset: .043, lip: .091 };
+export const GALLERY_FRAME = { border: .13, label: [1.4, .2], inset: .043, lip: .091 };
 
 function hanging(x, z, rotation) {
   const size = GALLERY_FRAME_SIZE;

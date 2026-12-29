@@ -5,12 +5,21 @@ An independent public art collection inside `/little-universe/`, entered from th
 ## Data boundary
 
 - Runtime imports only `content/gallery.json`, never the notes document.
-- Every work has an opaque SHA-256 identifier, a stable artwork number, copied original and thumbnail paths, dimensions, a UTC timestamp, and a timestamp kind. No note title, body, slug, source URL, or author/editor link is exposed in this manifest or gallery UI.
+- Every work has an opaque SHA-256 identifier, a stable artwork number, copied original and thumbnail paths, dimensions, a UTC timestamp, and a timestamp kind. An optional public `caption` stores the plain note title at acquisition. No note body, slug, source URL, or author/editor link is included.
 - Originals are byte-identical copies; their URLs use content hashes rather than note filenames. Thumbnails are up to 720 px wide, retaining the original aspect ratio. The gallery retains older copies when notes are edited, deleted, or regenerated.
 - Identical image bytes are one work even if referenced more than once. Different bytes at an existing source path create an additional work. Original source images and notes are not changed by the sync.
-- Picture labels are artwork numbers. Both landscape and older square originals fit within the frames and viewer without cropping or stretching.
+- Wall plaques show the captured title and timestamp to all visitors, including through the windows. Unmatched art shows only the timestamp kind and time. The full-image viewer keeps its timestamp-only presentation and stable accessible numbers. Both landscape and older square originals fit without cropping or stretching.
 
 ## Automatic publication
+
+The sync hashes the exact WebP bytes referenced by each published note. It takes
+a title only when all references to those bytes in the import agree on the same
+nonempty single-line text. Ambiguous titles, links and missing titles leave the
+caption absent. Only new works receive captions. A later edit, a new reference
+to the same bytes or removal of a note cannot relabel an existing work. A redraw
+gets its own identifier and captures the title at that time. Historical captions
+were verified against the note and image bytes in the Git snapshot that first
+added each work to the collection.
 
 `generate-note-art.mjs` records `imageGeneratedAt` and `imageSha256` only after successfully writing generated image bytes, then invokes `syncNoteGallery`. The generation timestamp is accepted only when its digest matches the actual source bytes. The notes editor preserves these stamps through normalization and image adoption.
 
@@ -46,7 +55,7 @@ The browser captures below show the week of December 28, 2026 at 1440 × 900.
 | Entrance | [PNG](../art/little-universe/glasshouse-study/01-entrance.png) | [Front and right aisle](glasshouse/01-entrance.webp) |
 | Opposite corner | [PNG](../art/little-universe/glasshouse-study/02-rear.png) | [Rear and left aisle](glasshouse/02-rear.webp) |
 | Elevated | [PNG](../art/little-universe/glasshouse-study/03-plan.png) | [Roof lifted](glasshouse/03-plan.webp) |
-| Walkthrough | [PNG](../art/little-universe/glasshouse-study/04-interior.png) | [Inside the right aisle](glasshouse/04-interior.webp) |
+| Walkthrough | [PNG](../art/little-universe/glasshouse-study/04-interior.png) | [Inside the right aisle](glasshouse/04-interior.webp) and [wall plaque detail](glasshouse/05-caption.webp) |
 
 - `gallery-plan.js` defines the glazing, entrance, central display, twelve
   outward-facing mounts and collision in metres. The 10 × 18 m hall has a

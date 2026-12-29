@@ -84,9 +84,9 @@ docs/                   Subsystem references and QA guides
 - Preserve notes publishing's remote-state, SHA and merge-conflict safeguards. Failed reads must
   never overwrite remote content, and syncing must recheck the snapshot being merged before
   adopting its SHA.
-- The public gallery is an independent, append-only artwork collection. Editing or deleting a note
-  must not alter existing gallery works. Keep note titles, slugs, bodies and source/editor links
-  out of the gallery data and viewer.
+- The public gallery is an independent, append-only artwork collection. A wall plaque may show
+  the plain note title captured when the image was added. Editing or deleting a note must not
+  alter existing works or captions. Keep slugs, bodies and source/editor links out of the gallery.
 
 ## Read for the task
 
